@@ -2,7 +2,7 @@
  * PB 冒烟测试（bun scripts/smoke.ts）
  *
  * 与服务同进程启动（import app 后 listen(0) 随机端口），覆盖 docs.md 7.9 交互时序：
- * 1. SCB 连接 /ws/scb → hello → welcome（全量快照 7 台设备）
+ * 1. SCB 连接 /ws/peer → hello → welcome（全量快照 7 台设备 + pb_id）
  * 2. SCB 发 device_command CMD_01 → command_ack ok=true（含新状态）
  * 3. PF 连接 /ws/pf → hello → welcome → 收到 device_state_update 广播
  * 4. CMD_03 冷却命中 → COOLDOWN
@@ -142,8 +142,8 @@ async function main(): Promise<void> {
   let ok = true
 
   ok =
-    (await step('SCB 连接 /ws/scb + hello → welcome（client_id + 7 台设备快照）', async () => {
-      scb = await connect('/ws/scb')
+    (await step('SCB 连接 /ws/peer + hello → welcome（client_id + 7 台设备快照 + pb_id）', async () => {
+      scb = await connect('/ws/peer')
       send(scb, 'hello', 1, { role: 'scb', client_name: 'smoke-scb', client_version: '0.1.0' })
       const welcome = await recv(scb, 'welcome')
       assert(welcome.v === 1 && welcome.type === 'welcome', '信封 v=1 / type=welcome')
@@ -152,6 +152,7 @@ async function main(): Promise<void> {
           welcome.payload.client_id.startsWith('scb-'),
         `client_id 已分配: ${welcome.payload.client_id}`,
       )
+      assert(typeof welcome.payload.pb_id === 'string', `PB 对端附 pb_id: ${welcome.payload.pb_id}`)
       const snap = welcome.payload.snapshot
       assert(snap.devices.length === 7, `快照含 7 台设备（实际 ${snap.devices.length}）`)
       assert(snap.update_id === 0, '初始 update_id=0')
@@ -267,8 +268,8 @@ async function main(): Promise<void> {
     })) && ok
 
   ok =
-    (await step('角色二次校验：/ws/scb 上发 hello(role=pf) → error(INVALID_FORMAT) 并断开', async () => {
-      const bad = await connect('/ws/scb')
+    (await step('身份标签校验：/ws/peer 上发 hello(role=pf) → error(INVALID_FORMAT) 并断开', async () => {
+      const bad = await connect('/ws/peer')
       send(bad, 'hello', 1, { role: 'pf', client_name: 'impostor', client_version: '0.1.0' })
       const err = await recv(bad, 'error')
       assert(err.payload.code === 'INVALID_FORMAT', 'code=INVALID_FORMAT')

@@ -11,16 +11,18 @@ SCF SSVEP 刺激呈现主程序（PsychoPy 全屏，借鉴 NDDrone-SDK Simulatio
   · 全屏黑底 Window：waitBlanking=True 垂直同步锁定刷新率、units='pix'
   · 加载 scf/frames 下全部预渲染帧为 ImageStim，按 2×4 网格排布
     （块尺寸与位置按实际窗口分辨率自适应缩放）
-  · 先显示提示帧 prompt.png，按 空格 开始刺激；运行中按 ESC 退出
-  · 逐帧播放：每帧 draw 全部 8 个块对应帧图 + flip；播满一个周期
-    （frames_per_cycle 帧）后循环；帧计时由帧计数驱动，依赖垂直同步
+  · 分轮次呈现：提示帧 prompt.png 下按 空格 开始本轮闪烁，持续
+    stimulus_duration_s 秒后自动停止闪烁（供 SCB 分析注视目标并下发指令），
+    再按 空格 开始下一轮；运行中按 ESC 退出
+  · 逐帧播放：每帧 draw 全部 8 个块对应帧图 + flip；帧序按周期
+    （frames_per_cycle 帧）循环；帧计时由帧计数驱动，依赖垂直同步
     保证刺激频率准确
 
 与 SCB 同步：
-  按 空格 开始时记录毫秒时间戳写入 scf/stimulus_sync.json：
-      {"started_at_ms": ..., "refresh_rate": ..., "frequencies": [...],
-       "frame_count": ..., ...}
-  按 ESC 退出后追加 "ended_at_ms"，供 SCB 采集/解码做同步标记与离线分析。
+  每轮闪烁的开始/结束毫秒时间戳写入 scf/stimulus_sync.json 的 "trials"
+  数组（trial / start_ms / end_ms / duration_ms），首轮开始时间同时写入
+  "started_at_ms"；按 ESC 退出后追加 "ended_at_ms"，供 SCB 采集/解码
+  做同步标记与离线分析。
 """
 from __future__ import annotations
 
@@ -57,7 +59,8 @@ def parse_args(argv=None):
 
 
 def write_sync(path: str, config: dict, started_at_ms: int | None,
-               actual_fps: float | None, window_size, ended_at_ms: int | None = None) -> None:
+               actual_fps: float | None, window_size, ended_at_ms: int | None = None,
+               trials: list | None = None) -> None:
     """写入 / 更新刺激同步文件 stimulus_sync.json（SCB 读取）。"""
     data = {}
     if os.path.exists(path):
@@ -75,6 +78,8 @@ def write_sync(path: str, config: dict, started_at_ms: int | None,
             "window_size": list(window_size),
             "actual_frame_rate": round(actual_fps, 4) if actual_fps else None,
         })
+    if trials is not None:
+        data["trials"] = trials                                   # 各轮闪烁起止时间戳
     if ended_at_ms is not None:
         data["ended_at_ms"] = ended_at_ms                         # 刺激结束时刻（UTC epoch ms）
     with open(path, "w", encoding="utf-8") as f:
@@ -143,7 +148,7 @@ def run(config: dict, frames_dir: str) -> None:
 
         frame_stims = load_block_stims(win, config, layout, frames_dir)
 
-        # 提示帧：等待空格开始（ESC 直接退出）
+        # 提示帧
         prompt_path = os.path.join(frames_dir, "prompt.png")
         if not os.path.exists(prompt_path):
             raise FileNotFoundError(
@@ -151,34 +156,53 @@ def run(config: dict, frames_dir: str) -> None:
         prompt_stim = visual.ImageStim(win, image=prompt_path, pos=(0, 0),
                                        size=layout["window_size"], units="pix",
                                        flipVert=False)
-        prompt_stim.draw()
-        win.flip()
-        keys = event.waitKeys(keyList=["space", "escape"])
-        if "escape" in keys:
-            print("[SCF] 在提示帧阶段退出")
-            return
 
-        # 记录刺激开始时间戳（毫秒），写入同步文件供 SCB 读取
-        started_at_ms = int(time.time() * 1000)
-        write_sync(SYNC_PATH, config, started_at_ms, actual_fps, layout["window_size"])
-        print("[SCF] 刺激开始（空格已按下），按 ESC 退出")
-
-        # 主循环：帧计数驱动逐帧播放，一个周期 frames_per_cycle 帧后循环
+        # 分轮次主循环：空格开始 → 闪烁 stimulus_duration_s 秒 → 自动停止 →
+        # 分析窗口（SCB 持续滚动解码）→ 空格开始下一轮；ESC 随时退出
         frame_count = int(config["frames_per_cycle"])
-        running = True
+        stim_s = float(config.get("stimulus_duration_s", 3.0))
+        total_frames = int(round(stim_s * float(config["refresh_rate"])))
+        trials: list = []
+        trial_no = 0
         n_frames_played = 0
-        while running:
-            for n in range(frame_count):
+        while True:
+            prompt_stim.draw()
+            win.flip()
+            keys = event.waitKeys(keyList=["space", "escape"])
+            if "escape" in keys:
+                print("[SCF] 在提示帧阶段退出")
+                break
+            trial_no += 1
+            start_ms = int(time.time() * 1000)
+            print(f"[SCF] 第 {trial_no} 轮闪烁开始（{stim_s:.1f} s），按 ESC 中止")
+            played = 0
+            aborted = False
+            for n in range(total_frames):
                 for key in event.getKeys(keyList=["escape"]):
-                    running = False
+                    aborted = True
                     break
-                if not running:
+                if aborted:
                     break
-                for stim in frame_stims[n]:
+                for stim in frame_stims[n % frame_count]:
                     stim.draw()
                 win.flip()  # waitBlanking 在此阻塞至垂直消隐，锁定刷新率
-                n_frames_played += 1
-        print(f"[SCF] 刺激结束，共播放 {n_frames_played} 帧")
+                played += 1
+            end_ms = int(time.time() * 1000)
+            n_frames_played += played
+            trials.append({
+                "trial": trial_no,
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+                "duration_ms": end_ms - start_ms,
+                "frames_played": played,
+            })
+            write_sync(SYNC_PATH, config, trials[0]["start_ms"], actual_fps,
+                       layout["window_size"], trials=trials)
+            print(f"[SCF] 第 {trial_no} 轮闪烁结束（{played}/{total_frames} 帧），"
+                  f"等待 SCB 分析下发指令；按 空格 开始下一轮")
+            if aborted:
+                break
+        print(f"[SCF] 刺激结束，共 {trial_no} 轮 {n_frames_played} 帧")
     finally:
         # 更新同步文件：追加结束时间戳
         ended_at_ms = int(time.time() * 1000)

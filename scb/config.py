@@ -18,9 +18,17 @@ SDK_SRC_PATH = PROJECT_ROOT / "NDDrone-SDK" / "src"
 
 @dataclass
 class SCBConfig:
-    """SCB 运行配置（config.json 可覆盖默认值）"""
-    pb_url: str = "ws://localhost:3000/ws/scb"  # PB WebSocket 端点（可配置）
-    mode: str = "nd8"                           # 采集模式：nd8
+    """SCB 运行配置（config.json 可覆盖默认值）
+
+    SCB 与 PB 为对等体：peer_urls 声明所有可直连对端（PB 或 SCB 均可），
+    listen_port 启用本机对端服务端（可被其它 PB/SCB 反向接入）。
+    """
+    peer_urls: list[str] = field(
+        default_factory=lambda: ["ws://localhost:3000/ws/peer"]
+    )                                           # 可直连对端（PB/SCB）URL 列表
+    listen_host: str = "0.0.0.0"                # 对端服务端监听地址
+    listen_port: int | None = None              # 对端服务端端口；None = 不启用监听
+    mode: str = "nd8"                           # 采集模式：nd8 | ble（MI_8CH，参考 EEG-Provider）
     frequencies: list[float] = field(
         default_factory=lambda: [8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0]
     )                                           # 8 类刺激频率，对应 CMD_01–CMD_08
@@ -30,6 +38,7 @@ class SCBConfig:
     decode_window_s: float = 3.0                # 解码窗口长度
     nd8_host: str = "127.0.0.1"                 # ND8 设备地址
     nd8_port: int = 8899
+    eeg_provider_path: str = r"D:\Project\Joule-providers\EEG-Provider"  # BLE 采集复用工程路径
     srate: int = 250                            # 输出采样率（重采样后）
     record_srate: int = 1000                    # ND8 内部记录率
     heartbeat_interval_s: float = 5.0           # 心跳周期

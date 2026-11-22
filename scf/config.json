@@ -2,6 +2,7 @@
   "refresh_rate": 60,
   "window_size": [1920, 1080],
   "frames_per_cycle": 60,
+  "stimulus_duration_s": 3.0,
   "layout": {
     "rows": 2,
     "cols": 4,

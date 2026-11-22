@@ -13,7 +13,7 @@ import { z } from 'zod'
 
 export const PROTOCOL_VERSION = 1
 
-export type Role = 'scb' | 'pf'
+export type Role = 'scb' | 'pf' | 'pb'
 
 export type DeviceType =
 	| 'light'
@@ -159,7 +159,7 @@ export const EvidenceSchema = z
 
 export const HelloPayloadSchema = z
 	.object({
-		role: z.enum(['scb', 'pf']),
+		role: z.enum(['scb', 'pf', 'pb']),
 		client_name: z.string(),
 		client_version: z.string(),
 	})
@@ -220,6 +220,26 @@ export type UiCommandPayload = z.infer<typeof UiCommandPayloadSchema>
 export const AdminRestartPayloadSchema = z.object({}).strict()
 export type AdminRestartPayload = z.infer<typeof AdminRestartPayloadSchema>
 
+/**
+ * 对等体组网：设备状态洪泛同步（/ws/peer 通道内仅 pb 身份标签间收发）。
+ * origin 标识状态变更的最初来源 PB，接收方按 (origin_pb_id, origin_update_id) 去重防环，
+ * 中转时原样保留 origin，不替换为本机标识。
+ */
+export const PeerStateUpdatePayloadSchema = z
+	.object({
+		origin_pb_id: z.string().min(1),
+		origin_update_id: z.number().int().min(0),
+		device_id: z.string(),
+		state: z.record(z.unknown()),
+		source: z.enum(['scb', 'manual']),
+		trigger: z
+			.object({ cmd_id: z.string(), cmd_seq: z.number().int() })
+			.strict()
+			.optional(),
+	})
+	.strict()
+export type PeerStateUpdatePayload = z.infer<typeof PeerStateUpdatePayloadSchema>
+
 /** 下行广播：PB 即将重启（自接管），客户端应提示并等待重连 */
 export interface AdminRestartingPayload {
 	delay_ms: number
@@ -239,18 +259,30 @@ export const EnvelopeSchema = z
 	.strict()
 
 /** 各端点允许的上行 type → payload schema（同时用于通道归属判断） */
-export const SCB_PAYLOAD_SCHEMAS: Record<string, z.ZodTypeAny> = {
-	hello: HelloPayloadSchema,
-	heartbeat: HeartbeatPayloadSchema,
-	device_command: DeviceCommandPayloadSchema,
-	decode_status: DecodeStatusPayloadSchema,
-}
 
+/** PF 渲染通道（/ws/pf）：PF 为瘦客户端，固定连接单个 PB */
 export const PF_PAYLOAD_SCHEMAS: Record<string, z.ZodTypeAny> = {
 	hello: HelloPayloadSchema,
 	state_request: StateRequestPayloadSchema,
 	ui_command: UiCommandPayloadSchema,
 	admin_restart: AdminRestartPayloadSchema,
+}
+
+/** PB 身份标签互联（对等体通道内 peer_state_update 仅 pb 标签间洪泛） */
+
+/**
+ * 对等体通道（/ws/peer）：PB 与 SCB 互为对等体，连接方向无关，
+ * 行为差异仅由 hello 的身份标签（pb / scb）决定。
+ * 上行集合为两个身份标签上行能力的并集：指令/心跳/解码参数（scb 侧能力）+
+ * 状态洪泛/快照刷新（pb 侧能力），接收端按自身身份决定受理或忽略。
+ */
+export const PEER_PAYLOAD_SCHEMAS: Record<string, z.ZodTypeAny> = {
+	hello: HelloPayloadSchema,
+	state_request: StateRequestPayloadSchema,
+	heartbeat: HeartbeatPayloadSchema,
+	decode_status: DecodeStatusPayloadSchema,
+	device_command: DeviceCommandPayloadSchema,
+	peer_state_update: PeerStateUpdatePayloadSchema,
 }
 
 // ---------- 5. 下行 payload 类型（PB 发送侧，对齐 7.7 接口） ----------
@@ -285,7 +317,10 @@ export interface StateSnapshotPayload {
 export interface WelcomePayload {
 	client_id: string
 	server_ts: number
-	snapshot: StateSnapshotPayload
+	/** 仅 PB 对端（状态事实源）携带；SCB 对端的 welcome 无快照 */
+	snapshot?: StateSnapshotPayload
+	/** 仅 PB 对端携带：本机 PB 身份标签（用于组网收敛 tie-break 与日志） */
+	pb_id?: string
 }
 
 export interface ErrorPayload {

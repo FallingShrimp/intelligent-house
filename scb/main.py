@@ -23,6 +23,7 @@ from scb.config import SCBConfig, load_config, load_scf_sync
 from scb.decision import CMD_ACTIONS, DecisionEngine, cmd_id_of, freq_of
 from scb.decoder import SSVEPDecoder
 from scb.protocol import ConfigUpdatePayload, DecodeStatusPayload, Evidence
+from scb.server import run_peer_server
 
 # Windows 控制台统一 UTF-8，避免中文日志乱码
 for _stream in (sys.stdout, sys.stderr):
@@ -93,17 +94,23 @@ async def run_pipeline(cfg: SCBConfig, smoke: bool) -> int:
                     "window=%.1fs", cfg.threshold, cfg.confirm_count,
                     cfg.cooldown_s, cfg.decode_window_s)
 
-    # smoke 模式：最多尝试 2 次连接（无 PB 时快速失败退出）
+    # smoke 模式：最多尝试 2 次连接（无对端时快速失败退出）
     client = SCBClient(cfg,
                        status_provider=make_status_provider(cfg, acq),
                        on_config_update=on_config_update,
                        max_connect_attempts=2 if smoke else None)
     client_task = asyncio.create_task(client.run())
 
+    # 对端服务端（listen_port 配置后启用）：接受其它 PB/SCB 反向接入
+    server_task: asyncio.Task | None = None
+    if cfg.listen_port is not None:
+        server_task = asyncio.create_task(
+            run_peer_server(cfg.listen_host, cfg.listen_port))
+
     try:
         got_welcome = await client.wait_welcome(timeout=10.0)
         if not got_welcome:
-            logger.error("等待 PB welcome 超时，退出")
+            logger.error("等待对端 welcome 超时，退出")
             return 1
 
         log_scf_sync()
@@ -186,7 +193,9 @@ async def run_pipeline(cfg: SCBConfig, smoke: bool) -> int:
 
 async def _amain(smoke: bool) -> int:
     cfg = load_config()
-    logger.info("SCB 启动：mode=%s pb_url=%s", cfg.mode, cfg.pb_url)
+    logger.info("SCB 启动：mode=%s peer_urls=%s listen=%s",
+                cfg.mode, cfg.peer_urls,
+                f"{cfg.listen_host}:{cfg.listen_port}" if cfg.listen_port else "关闭")
     return await run_pipeline(cfg, smoke)
 
 

@@ -54,7 +54,10 @@ def compute_layout(config: dict, window_size: tuple[int, int] | None = None) -> 
       positions         : 8 个块的左上角像素坐标 [(x, y), ...]，行优先，
                           顺序与 config["commands"] 一一对应
     """
-    win_w, win_h = window_size or tuple(config["window_size"])
+    if window_size is None:
+        win_w, win_h = (int(v) for v in config["window_size"])
+    else:
+        win_w, win_h = int(window_size[0]), int(window_size[1])
     lay = config["layout"]
     rows, cols = int(lay["rows"]), int(lay["cols"])
     margin, gap = float(lay["margin_ratio"]), float(lay["gap_ratio"])

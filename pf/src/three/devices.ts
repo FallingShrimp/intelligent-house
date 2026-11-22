@@ -227,14 +227,14 @@ export function buildDevices(
   const tvGroup = new THREE.Group()
   const standMat = mat({ color: 0x4a4038, roughness: 0.6 })
   const stand = box(0.42, 0.42, 1.7, standMat)
-  stand.position.set(W - 0.28, 0.21, 0)
+  stand.position.set(W / 2 - 0.28, 0.21, 0)
   const standTop = box(0.46, 0.03, 1.76, mat({ color: 0x2f2a24, roughness: 0.4 }))
-  standTop.position.set(W - 0.28, 0.435, 0)
+  standTop.position.set(W / 2 - 0.28, 0.435, 0)
   tvGroup.add(stand, standTop)
 
   const bezelMat = mat({ color: 0x14161a, roughness: 0.3, metalness: 0.4 })
   const bezel = box(0.05, 0.92, 1.62, bezelMat)
-  bezel.position.set(W - 0.09, 1.35, 0)
+  bezel.position.set(W / 2 - 0.09, 1.35, 0)
   tvGroup.add(bezel)
 
   const tvCanvas = document.createElement('canvas')
@@ -254,7 +254,7 @@ export function buildDevices(
   // 屏幕法线朝 -x（面向沙发）
   const screen = new THREE.Mesh(track(new THREE.PlaneGeometry(1.5, 0.84)), tvScreenMat)
   screen.rotation.y = -Math.PI / 2
-  screen.position.set(W - 0.062, 1.35, 0)
+  screen.position.set(W / 2 - 0.062, 1.35, 0)
   tvGroup.add(screen)
   scene.add(tvGroup)
 

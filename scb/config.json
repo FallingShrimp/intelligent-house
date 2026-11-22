@@ -1,6 +1,8 @@
 {
-  "pb_url": "ws://localhost:3000/ws/scb",
-  "mode": "nd8",
+  "peer_urls": ["ws://localhost:3000/ws/peer"],
+  "listen_port": null,
+  "mode": "ble",
+  "eeg_provider_path": "D:\\Project\\Joule-providers\\EEG-Provider",
   "frequencies": [8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0],
   "threshold": 0.45,
   "confirm_count": 3,

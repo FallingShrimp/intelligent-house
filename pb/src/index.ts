@@ -2,19 +2,23 @@
  * 仿真状态层（PB）服务入口 —— ElysiaJS + Bun
  *
  * 职责（docs.md 第四章）：
- * - WebSocket 服务端：/ws/scb（意图抽象层）与 /ws/pf（仿真渲染层）双端点角色隔离，
- *   hello.role 二次校验，不匹配回 error 并断开
- * - 消息路由：SCB 上行 hello/heartbeat/device_command/decode_status；
+ * - WebSocket 服务端：/ws/peer（PB↔SCB↔PB 对等体）与 /ws/pf（仿真渲染层）端点，
+ *   对等体连接方向无关，行为差异仅由 hello 的身份标签（pb / scb）决定
+ * - 组网：一个 PB 可接多个 PF/对端；PB_PEERS（src/config.ts）声明可直连对端并出站连接，
+ *   设备状态变更以 origin 标记洪泛同步（去重防环），welcome 快照 tie-break 收敛
+ * - 消息路由：对等体上行 hello/state_request/heartbeat/decode_status/device_command/peer_state_update；
  *   PF 上行 hello/state_request/ui_command
  * - 设备状态机：7 台设备、8 条 SSVEP 指令（CMD_01–CMD_08），PB 为状态唯一事实源
- * - 下行：welcome（client_id + 全量快照）、command_ack（仅指令发送方）、
- *   device_state_update（广播给所有 PF 与 SCB）、state_snapshot、error（7.9 错误码表）
+ * - 下行：welcome（client_id + 全量快照 + pb_id）、command_ack（仅指令发送方）、
+ *   device_state_update（广播给 scb/pf 标签连接）、peer_state_update（pb 标签间洪泛）、
+ *   state_snapshot、error（7.9 错误码表）
  * - 指令冷却：同一 device_id + cmd_id 3 秒，命中回 COOLDOWN；
  *   ui_command（手动控制 source=manual）不受冷却约束
  * - 附加：HTTP GET /api/state 返回当前快照（调试用）；SIGINT/SIGTERM 优雅关闭
  */
 import { Elysia } from 'elysia'
 import pino from 'pino'
+import { PB_ID, PB_PEERS, PORT } from './config'
 import {
 	COMMAND_MAP,
 	DecodeStatusPayloadSchema,
@@ -22,9 +26,10 @@ import {
 	EnvelopeSchema,
 	HeartbeatPayloadSchema,
 	HelloPayloadSchema,
+	PEER_PAYLOAD_SCHEMAS,
 	PF_PAYLOAD_SCHEMAS,
+	PeerStateUpdatePayloadSchema,
 	PROTOCOL_VERSION,
-	SCB_PAYLOAD_SCHEMAS,
 	StateRequestPayloadSchema,
 	UiCommandPayloadSchema,
 	isAction,
@@ -41,6 +46,7 @@ import type {
 	ErrorCode,
 	ErrorPayload,
 	HelloPayload,
+	PeerStateUpdatePayload,
 	Role,
 	StateSnapshotPayload,
 	TriggerInfo,
@@ -50,8 +56,6 @@ import { AdminRestartPayloadSchema } from './protocol'
 import { COOLDOWN_MS, applyAction, createInitialDevices } from './devices'
 
 export const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })
-
-const PORT = Number(process.env.PORT ?? 3000)
 
 // ---------- 全局状态（内存，PB 为 SSOT） ----------
 
@@ -76,7 +80,8 @@ interface WSLike {
 
 interface Conn {
 	ws: WSLike
-	role: Role
+	endpoint: 'pf' | 'peer' // 接入端点（/ws/pf 渲染通道 / /ws/peer 对等体通道）
+	role: Role | 'peer' // hello 后确定：pf / scb / pb；握手前为 'peer'
 	clientId: string | null // hello 通过后分配
 	helloed: boolean
 	outSeq: number // PB → 本连接的下行 seq，连接内单调递增
@@ -84,6 +89,31 @@ interface Conn {
 }
 
 const conns = new Map<string, Conn>() // key = ws.id
+
+/** 组网去重表：origin_pb_id → 已受理的 origin_update_id 集合（防洪泛回环，有界防膨胀） */
+const SEEN_MAX_PER_ORIGIN = 1024
+const seenPeerUpdates = new Map<string, Set<number>>()
+const seenPeerOrder = new Map<string, number[]>() // 淘汰序
+
+/** 标记某 origin 的一条更新已受理；返回 false 表示此前已见过（重复/回环） */
+function markPeerSeen(originPbId: string, originUpdateId: number): boolean {
+	let set = seenPeerUpdates.get(originPbId)
+	let order = seenPeerOrder.get(originPbId)
+	if (!set || !order) {
+		set = new Set()
+		order = []
+		seenPeerUpdates.set(originPbId, set)
+		seenPeerOrder.set(originPbId, order)
+	}
+	if (set.has(originUpdateId)) return false
+	set.add(originUpdateId)
+	order.push(originUpdateId)
+	while (order.length > SEEN_MAX_PER_ORIGIN) {
+		const oldest = order.shift()!
+		set.delete(oldest)
+	}
+	return true
+}
 
 // ---------- 下行发送 ----------
 
@@ -108,15 +138,18 @@ function snapshotPayload(): StateSnapshotPayload {
 }
 
 /**
- * 状态变更广播：update_id 全局递增，发给所有已完成握手的 PF 与 SCB 连接
- * （SCB 调试显示复用同一广播，docs.md 7.9 时序）。
- * trigger 仅在 SCB 指令触发时携带 { cmd_id, cmd_seq }。
+ * 状态变更广播：本机 update_id 全局递增，发给所有已完成握手的 PF 与 SCB 连接，
+ * 并以 peer_state_update（携带 origin 标记）洪泛给所有已握手的 PB 对端。
+ * trigger 仅在 SCB 指令触发时携带 { cmd_id, cmd_seq }；
+ * origin 默认为本机，接收侧中转时保留原始 origin（见 handlePeerStateUpdate）。
  */
 function broadcastDeviceStateUpdate(
 	deviceId: DeviceId,
 	state: DeviceState,
 	source: 'scb' | 'manual',
 	trigger?: TriggerInfo,
+	origin?: { pbId: string; updateId: number },
+	excludeConn?: Conn,
 ): void {
 	updateId += 1
 	const payload: DeviceStateUpdatePayload = {
@@ -126,25 +159,56 @@ function broadcastDeviceStateUpdate(
 		source,
 		trigger,
 	}
+	const org = origin ?? { pbId: PB_ID, updateId: updateId }
+	// 本机已产生 / 已受理该 origin 的这条变更：记录去重，拦截对端回传的回环副本
+	markPeerSeen(org.pbId, org.updateId)
+	const peerPayload: PeerStateUpdatePayload = {
+		origin_pb_id: org.pbId,
+		origin_update_id: org.updateId,
+		device_id: deviceId,
+		state: state as unknown as Record<string, unknown>,
+		source,
+		trigger,
+	}
 	for (const conn of conns.values()) {
-		if (conn.helloed) sendMessage(conn, 'device_state_update', payload)
+		if (!conn.helloed || conn === excludeConn) continue
+		if (conn.role === 'pb') {
+			sendMessage(conn, 'peer_state_update', peerPayload)
+		} else {
+			sendMessage(conn, 'device_state_update', payload)
+		}
+	}
+	// 出站对端连接（不在 conns 表）：仅向 PB 标签对端洪泛，排除来源链路
+	for (const link of peerLinks.values()) {
+		if (link.pseudo === excludeConn || link.peerRole !== 'pb') continue
+		const ws = link.ws
+		if (!ws || ws.readyState !== WebSocket.OPEN) continue
+		try {
+			ws.send(JSON.stringify({ v: PROTOCOL_VERSION, type: 'peer_state_update', seq: ++link.seq, ts: Date.now(), payload: peerPayload }))
+		} catch (err) {
+			logger.warn({ url: link.url, err: String(err) }, 'peer_state_update 发送失败')
+		}
 	}
 	logger.info(
-		{ update_id: updateId, device_id: deviceId, source, trigger: trigger ?? null },
+		{ update_id: updateId, device_id: deviceId, source, origin: org, trigger: trigger ?? null },
 		'设备状态变更广播',
 	)
 }
 
 // ---------- 消息处理器 ----------
 
-/** hello 接入注册：role 二次校验（不匹配回 error 并断开）→ 分配 client_id → welcome（含全量快照） */
+/**
+ * hello 接入注册：按端点校验身份标签（pf 通道仅 pf；对等体通道 scb/pb，不匹配回 error 并断开）
+ * → 分配 client_id → welcome（全量快照；对等体附 pb_id 供组网识别与收敛）
+ */
 function handleHello(conn: Conn, data: HelloPayload): void {
-	if (data.role !== conn.role) {
+	const expected: Role[] = conn.endpoint === 'pf' ? ['pf'] : ['scb', 'pb']
+	if (!expected.includes(data.role)) {
 		logger.warn(
-			{ endpoint: `/ws/${conn.role}`, hello_role: data.role },
-			'hello.role 与端点不匹配，回 error 并断开',
+			{ endpoint: `/ws/${conn.endpoint}`, hello_role: data.role },
+			'hello 身份标签与端点不匹配，回 error 并断开',
 		)
-		sendError(conn, 'INVALID_FORMAT', `hello.role=${data.role} 与端点 /ws/${conn.role} 不匹配`)
+		sendError(conn, 'INVALID_FORMAT', `hello.role=${data.role} 与端点 /ws/${conn.endpoint} 不匹配`)
 		conn.ws.close()
 		return
 	}
@@ -152,6 +216,7 @@ function handleHello(conn: Conn, data: HelloPayload): void {
 		sendError(conn, 'INVALID_FORMAT', '重复发送 hello，连接已完成注册')
 		return
 	}
+	conn.role = data.role
 	conn.helloed = true
 	conn.clientId = `${conn.role}-${++clientCounter}`
 
@@ -159,6 +224,7 @@ function handleHello(conn: Conn, data: HelloPayload): void {
 		client_id: conn.clientId,
 		server_ts: Date.now(),
 		snapshot: snapshotPayload(),
+		...(conn.endpoint === 'peer' ? { pb_id: PB_ID } : {}),
 	})
 	logger.info(
 		{
@@ -294,6 +360,46 @@ function handleUiCommand(conn: Conn, seq: number, data: UiCommandPayload): void 
 
 // ---------- 上行消息路由 ----------
 
+/**
+ * PB↔PB 组网：接收对端洪泛的设备状态变更。
+ * - 去重：按 (origin_pb_id, origin_update_id) 丢弃重复/回环消息
+ * - 受理：直接落设备表（状态已由 origin PB 状态机算好，不再走冷却/迁移校验）
+ * - 中转：保留原始 origin 广播（本机客户端收到 device_state_update，
+ *   其它对端收到 peer_state_update；广播函数自动向来源以外的所有对端洪泛，
+ *   来源连接的回环由去重表兜底）
+ */
+function handlePeerStateUpdate(conn: Conn, data: PeerStateUpdatePayload): void {
+	if (!markPeerSeen(data.origin_pb_id, data.origin_update_id)) {
+		logger.debug(
+			{ origin_pb_id: data.origin_pb_id, origin_update_id: data.origin_update_id },
+			'peer_state_update 命中去重表，丢弃',
+		)
+		return
+	}
+	if (!devices.has(data.device_id)) {
+		logger.warn({ device_id: data.device_id, origin_pb_id: data.origin_pb_id }, 'peer 更新的设备不在注册表，忽略')
+		return
+	}
+	const state = data.state as unknown as DeviceState
+	if (!state || (state as { device_id?: string }).device_id !== data.device_id) {
+		logger.warn({ device_id: data.device_id, origin_pb_id: data.origin_pb_id }, 'peer 更新 state.device_id 不一致，忽略')
+		return
+	}
+	logger.info(
+		{ origin_pb_id: data.origin_pb_id, origin_update_id: data.origin_update_id, device_id: data.device_id },
+		'受理对端 PB 状态同步',
+	)
+	devices.set(data.device_id, state)
+	broadcastDeviceStateUpdate(
+		data.device_id as DeviceId,
+		state,
+		data.source,
+		data.trigger as TriggerInfo | undefined,
+		{ pbId: data.origin_pb_id, updateId: data.origin_update_id },
+		conn,
+	)
+}
+
 function routeMessage(conn: Conn, raw: unknown): void {
 	// 1) JSON 解析（单帧单消息）。
 	//    Elysia 1.4 的 ws 会将 JSON 文本帧自动解析为对象传入，此处兼容 object / string 两种形态
@@ -321,8 +427,8 @@ function routeMessage(conn: Conn, raw: unknown): void {
 	}
 	const { type, seq, payload } = env.data
 
-	// 3) 通道归属：type 必须属于当前端点允许的上行集合
-	const allowed = conn.role === 'scb' ? SCB_PAYLOAD_SCHEMAS : PF_PAYLOAD_SCHEMAS
+	// 3) 通道归属：type 必须属于当前连接允许的上行集合（PF 渲染通道 / 对等体通道）
+	const allowed = conn.role === 'pf' ? PF_PAYLOAD_SCHEMAS : PEER_PAYLOAD_SCHEMAS
 	if (!(type in allowed)) {
 		sendError(conn, 'UNKNOWN_TYPE', `未知或本通道不支持的消息 type: ${type}`, seq)
 		return
@@ -396,6 +502,20 @@ function routeMessage(conn: Conn, raw: unknown): void {
 			handleUiCommand(conn, seq, p.data)
 			return
 		}
+		case 'peer_state_update': {
+			// 对等体组网：设备状态洪泛变更仅 pb 身份标签可发（SCB 无状态事实源资格）
+			if (conn.role !== 'pb') {
+				sendError(conn, 'INVALID_FORMAT', `身份标签 ${conn.role} 不可发送 peer_state_update（仅 PB 为状态事实源）`, seq)
+				return
+			}
+			const p = PeerStateUpdatePayloadSchema.safeParse(payload)
+			if (!p.success) {
+				sendError(conn, 'INVALID_FORMAT', `peer_state_update payload 校验失败: ${zodSummary(p.error)}`, seq)
+				return
+			}
+			handlePeerStateUpdate(conn, p.data)
+			return
+		}
 		case 'admin_restart': {
 			const p = AdminRestartPayloadSchema.safeParse(payload)
 			if (!p.success) {
@@ -439,14 +559,177 @@ function handleAdminRestart(conn: Conn): void {
 	}, 300)
 }
 
+// ---------- PB↔PB 组网：出站对端连接 ----------
+
+/** 收敛 tie-break：对端快照「更新」（update_id 更大，或相等但 pb_id 字典序更大）时采纳 */
+function adoptSnapshotIfNewer(peerPbId: string, snap: StateSnapshotPayload): void {
+	const peerNewer =
+		snap.update_id > updateId || (snap.update_id === updateId && peerPbId > PB_ID)
+	if (!peerNewer) {
+		logger.info({ self: PB_ID, peer: peerPbId, peer_update_id: snap.update_id, local_update_id: updateId }, '对端快照不比本机新，保留本机状态')
+		return
+	}
+	devices.clear()
+	for (const d of snap.devices) devices.set(d.device_id, d)
+	updateId = Math.max(updateId, snap.update_id)
+	// 本地客户端重同步：全量快照推送（PF/SCB 均可处理 state_snapshot）
+	for (const conn of conns.values()) {
+		if (conn.helloed && conn.role !== 'pb') sendMessage(conn, 'state_snapshot', snapshotPayload())
+	}
+	logger.warn({ self: PB_ID, peer: peerPbId, adopted_update_id: snap.update_id }, '采纳对端快照（组网收敛）')
+}
+
+interface PeerLink {
+	url: string
+	ws: WebSocket | null
+	pseudo: Conn // 供 handlePeerStateUpdate 排除来源连接（不在 conns 表中）
+	/** 对端身份标签：welcome 携带 pb_id → 'pb'（参与洪泛与收敛），否则 'scb' */
+	peerRole: 'pb' | 'scb'
+	seq: number
+	reconnectTimer: ReturnType<typeof setTimeout> | null
+	stopped: boolean
+}
+
+const peerLinks = new Map<string, PeerLink>()
+let peerSocketCounter = 0
+
+const PEER_RECONNECT_MS = 2000
+
+function connectPeer(link: PeerLink): void {
+	if (link.stopped) return
+	logger.info({ self: PB_ID, url: link.url }, '连接对端...')
+	let ws: WebSocket
+	try {
+		ws = new WebSocket(link.url)
+	} catch (err) {
+		logger.warn({ url: link.url, err: String(err) }, '对端连接创建失败')
+		schedulePeerReconnect(link)
+		return
+	}
+	link.ws = ws
+	ws.onopen = () => {
+		const msg = {
+			v: PROTOCOL_VERSION,
+			type: 'hello',
+			seq: ++link.seq,
+			ts: Date.now(),
+			payload: { role: 'pb', client_name: 'pb', client_version: '0.1.0' },
+		}
+		ws.send(JSON.stringify(msg))
+	}
+	ws.onmessage = (ev) => {
+		handlePeerMessage(link, String(ev.data))
+	}
+	ws.onclose = () => {
+		if (link.ws === ws) link.ws = null
+		schedulePeerReconnect(link)
+	}
+	ws.onerror = () => {
+		// onclose 会随后触发，由其统一安排重连
+	}
+}
+
+function schedulePeerReconnect(link: PeerLink): void {
+	if (link.stopped || link.reconnectTimer !== null) return
+	link.reconnectTimer = setTimeout(() => {
+		link.reconnectTimer = null
+		connectPeer(link)
+	}, PEER_RECONNECT_MS)
+}
+
+/** 处理对端下行：welcome（收敛判定）/ peer_state_update（洪泛受理）/ error */
+function handlePeerMessage(link: PeerLink, raw: string): void {
+	let env: { type?: string; payload?: unknown }
+	try {
+		env = JSON.parse(raw) as { type?: string; payload?: unknown }
+	} catch {
+		logger.warn({ url: link.url }, '对端消息 JSON 解析失败，忽略')
+		return
+	}
+	if (env.type === 'welcome') {
+		const p = env.payload as { client_id?: string; pb_id?: string; snapshot?: StateSnapshotPayload } | undefined
+		if (!p) {
+			logger.warn({ url: link.url }, '对端 welcome 缺少 payload')
+			return
+		}
+		link.pseudo.clientId = p.client_id ?? null
+		if (p.pb_id && p.snapshot) {
+			// PB 对端：参与状态洪泛与快照收敛
+			link.peerRole = 'pb'
+			logger.info({ self: PB_ID, peer_pb_id: p.pb_id, url: link.url }, '对端 PB 握手完成')
+			adoptSnapshotIfNewer(p.pb_id, p.snapshot)
+		} else {
+			// SCB 对端：仅握手（无状态事实源，不参与洪泛）
+			link.peerRole = 'scb'
+			logger.info({ self: PB_ID, url: link.url }, '对端 SCB 握手完成')
+		}
+		return
+	}
+	if (env.type === 'peer_state_update') {
+		const p = PeerStateUpdatePayloadSchema.safeParse(env.payload)
+		if (!p.success) {
+			logger.warn({ url: link.url, err: zodSummary(p.error) }, '对端 peer_state_update 校验失败，忽略')
+			return
+		}
+		handlePeerStateUpdate(link.pseudo, p.data)
+		return
+	}
+	if (env.type === 'error') {
+		logger.warn({ url: link.url, payload: env.payload }, '对端回 error')
+		return
+	}
+}
+
+/** 启动出站对端连接（PB_PEERS），进程退出时停止重连并关闭 */
+function startPeerLinks(): void {
+	for (const url of PB_PEERS) {
+		const link: PeerLink = {
+			url,
+			ws: null,
+			pseudo: {
+				ws: { id: `peer-out-${++peerSocketCounter}`, send: () => {}, close: () => {} },
+				endpoint: 'peer',
+				role: 'pb',
+				clientId: null,
+				helloed: true,
+				outSeq: 0,
+				acqConnected: null,
+			},
+			peerRole: 'scb', // welcome 后按 pb_id 修正
+			seq: 0,
+			reconnectTimer: null,
+			stopped: false,
+		}
+		peerLinks.set(url, link)
+		connectPeer(link)
+	}
+}
+
+function stopPeerLinks(): void {
+	for (const link of peerLinks.values()) {
+		link.stopped = true
+		if (link.reconnectTimer !== null) {
+			clearTimeout(link.reconnectTimer)
+			link.reconnectTimer = null
+		}
+		try {
+			link.ws?.close()
+		} catch {
+			// 已关闭，忽略
+		}
+	}
+	peerLinks.clear()
+}
+
 // ---------- Elysia 应用 ----------
 
 export const app = new Elysia()
 	// 调试接口：返回当前全量快照（与 StateSnapshotPayload 同构）
 	.get('/api/state', () => snapshotPayload())
-	.ws('/ws/scb', {
+	// 对等体通道：PB/SCB 互为对等体，连接方向无关，身份由 hello 标签决定
+	.ws('/ws/peer', {
 		open(ws) {
-			onOpen(ws as unknown as WSLike, 'scb')
+			onOpen(ws as unknown as WSLike, 'peer')
 		},
 		message(ws, message) {
 			onMessage(ws as unknown as WSLike, message)
@@ -455,6 +738,7 @@ export const app = new Elysia()
 			onClose(ws as unknown as WSLike)
 		},
 	})
+	// 渲染通道：PF 为瘦客户端，固定连接单个 PB
 	.ws('/ws/pf', {
 		open(ws) {
 			onOpen(ws as unknown as WSLike, 'pf')
@@ -467,16 +751,17 @@ export const app = new Elysia()
 		},
 	})
 
-function onOpen(ws: WSLike, role: Role): void {
+function onOpen(ws: WSLike, endpoint: 'pf' | 'peer'): void {
 	conns.set(ws.id, {
 		ws,
-		role,
+		endpoint,
+		role: 'peer',
 		clientId: null,
 		helloed: false,
 		outSeq: 0,
 		acqConnected: null,
 	})
-	logger.info({ endpoint: `/ws/${role}`, ws_id: ws.id }, '连接建立，等待 hello')
+	logger.info({ endpoint: `/ws/${endpoint}`, ws_id: ws.id }, '连接建立，等待 hello')
 }
 
 function onMessage(ws: WSLike, message: unknown): void {
@@ -514,12 +799,14 @@ if (import.meta.main) {
 		}
 	}
 	logger.info(
-		{ port: app.server?.port, scb: `/ws/scb`, pf: `/ws/pf`, http: `/api/state` },
+		{ port: app.server?.port, pb_id: PB_ID, peer: `/ws/peer`, pf: `/ws/pf`, peers: PB_PEERS, http: `/api/state` },
 		'PB 仿真状态层已启动',
 	)
+	startPeerLinks()
 
 	const shutdown = (signal: string) => {
 		logger.info({ signal }, '收到退出信号，优雅关闭中')
+		stopPeerLinks()
 		for (const conn of conns.values()) {
 			try {
 				conn.ws.close()

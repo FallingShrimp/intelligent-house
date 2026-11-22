@@ -1,8 +1,16 @@
-"""SCB 采集层：复用 NDDrone-SDK 的 NDThread（ND8 TCP 采集）+ 共平均参考（CAR）。"""
+"""SCB 采集层。
+
+- Nd8Acquisition：复用 NDDrone-SDK 的 NDThread（ND8 TCP 采集）+ 共平均参考（CAR）
+- BleAcquisition：复用 EEG-Provider 的 BLE 采集链（MI_8CH ESP32-S3 BLE Notify，
+  参考 attn_provider_2.py，不修改该工程，经 sys.path 复用其模块）+ CAR
+"""
 from __future__ import annotations
 
 import sys
+import threading
 import time
+from collections import deque
+from pathlib import Path
 
 import numpy as np
 
@@ -89,9 +97,111 @@ class Nd8Acquisition(BaseAcquisition):
 
 
 def build_acquisition(cfg) -> BaseAcquisition:
-    """按配置构建采集实例（mode: nd8）"""
+    """按配置构建采集实例（mode: nd8 | ble）"""
     if cfg.mode == "nd8":
         return Nd8Acquisition(device_address=(cfg.nd8_host, cfg.nd8_port),
                               srate=cfg.srate, record_srate=cfg.record_srate,
                               channels=cfg.channels)
-    raise ValueError(f"未知采集模式：{cfg.mode}（应为 nd8）")
+    if cfg.mode == "ble":
+        return BleAcquisition(srate=cfg.srate,
+                              provider_path=Path(cfg.eeg_provider_path))
+    raise ValueError(f"未知采集模式：{cfg.mode}（应为 nd8 | ble）")
+
+
+class BleAcquisition(BaseAcquisition):
+    """MI_8CH BLE 采集：复用 EEG-Provider 采集链（attn_provider_2.py 同款），CAR 后出数。
+
+    采集链（与参考工程一致）：
+        MI_8CH → BLE Notify → EegBleStreamParser（V 单位）
+          → reorder_channels → ×1e6 转 µV → 均值降采样（1000Hz → srate）
+          → pc_time 时间戳环形缓存
+    read_epoch(start_ms, length_s) 按时间戳切窗，等待窗口数据积累后返回 CAR 结果。
+    """
+
+    def __init__(self, srate: int = 250, provider_path: Path | None = None,
+                 buffer_s: float = 40.0):
+        if provider_path is not None and str(provider_path) not in sys.path:
+            sys.path.insert(0, str(provider_path))
+        import config as provider_config  # noqa: 复用 EEG-Provider 参数（UUID/采样率/通道表）
+        from ble_receiver import BleEegReceiver  # noqa: 复用 EEG-Provider 采集，延迟导入
+        from eeg_preprocess import reorder_channels
+
+        self.channels = list(provider_config.TARGET_CHANNEL_ORDER)
+        self.srate = int(srate)
+        device_rate = float(provider_config.DEVICE_SEND_RATE_HZ)
+        self._decim = (1 if abs(device_rate - self.srate) < 1e-6
+                       else max(1, int(round(device_rate / self.srate))))
+        self._lock = threading.Lock()
+        self._buf: deque[tuple[float, np.ndarray]] = deque(
+            maxlen=int(buffer_s * self.srate))
+        self._acc = np.zeros(len(self.channels), dtype=np.float64)
+        self._acc_time = 0.0
+        self._acc_count = 0
+        self._reorder = reorder_channels
+
+        def log(msg: str, level: str = "INFO") -> None:
+            print(f"{time.strftime('%H:%M:%S')} [{level}] [BLE采集] {msg}", flush=True)
+
+        self._log = log
+        self._receiver = BleEegReceiver(self._on_sample, log)
+        self._receiver.start_thread()
+        self._receiver.enable_capture()
+        log(f"BLE 接收线程已启动（扫描 MI_8CH，{device_rate:g}Hz → {self.srate}Hz，自动重连）")
+
+    def _on_sample(self, sample) -> None:
+        """BLE 回调：通道重排 → µV → 降采样入缓存（异常样本静默丢弃）"""
+        try:
+            channels_uv = self._reorder(sample["channels"]) * 1e6
+            if not np.isfinite(channels_uv).all():
+                return
+            pc_ms = float(sample["pc_time"]) * 1000.0
+            with self._lock:
+                if self._decim <= 1:
+                    self._buf.append((pc_ms, channels_uv))
+                    return
+                self._acc += channels_uv
+                self._acc_time += pc_ms
+                self._acc_count += 1
+                if self._acc_count >= self._decim:
+                    self._buf.append((self._acc_time / self._decim,
+                                      self._acc / self._decim))
+                    self._acc = np.zeros_like(self._acc)
+                    self._acc_time = 0.0
+                    self._acc_count = 0
+        except Exception as exc:
+            self._log(f"样本处理异常：{exc}", "WARN")
+
+    def read_epoch(self, start_ms: int, length_s: float) -> np.ndarray:
+        """按窗口起始时间戳（ms）切出 length_s 秒数据，返回 CAR 后 (通道 × 采样点)。
+
+        窗口未积累时 sleep 等待（与 Nd8Acquisition 一致）；窗口已过去但因丢帧
+        点数不足时以末值补齐，保证 FBCCA 输入形状（lag + winLEN）。
+        """
+        need = int(round(self.srate * length_s))
+        end_ms = start_ms + int(length_s * 1000)
+        while True:
+            with self._lock:
+                data = [v for ts, v in self._buf if start_ms <= ts < end_ms]
+                newest = self._buf[-1][0] if self._buf else 0.0
+            if len(data) >= need:
+                break
+            if newest < end_ms:
+                time.sleep(0.05)  # 窗口尚未积累，等待采集线程入库
+                continue
+            if not data:  # 缓存已翻转（start_ms 过旧），从最早可见数据补起
+                data = [self._buf[0][1]] if self._buf else []
+            real = len(data)
+            while len(data) < need:
+                data.append(data[-1])
+            self._log(f"窗口 {start_ms} 丢帧，仅 {real}/{need} 点真实数据，末值补齐", "WARN")
+            break
+        epoch = np.stack(data[:need], axis=0).T
+        # 共平均参考 CAR：各通道减去所有通道的瞬时均值
+        return epoch - epoch.mean(axis=0, keepdims=True)
+
+    @property
+    def connected(self) -> bool:
+        return bool(self._receiver.connected)
+
+    def close(self) -> None:
+        self._receiver.stop()

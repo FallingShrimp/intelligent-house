@@ -508,28 +508,39 @@ export class SceneManager {
 		// 南面开放：z>3 后进入室外坝坝（宽平台，x ±5.5、z 到南缘 8.6）
 		const inDoorGate =
 			this.doorOpen && p.z > DOOR_GATE_Z0 && p.z < DOOR_GATE_Z1 && p.y < DOOR_GATE_Y
-		if (p.x < -3.5) {
-			// 已在门廊内：限制在门廊范围（防从门廊穿墙回屋 / 走出门廊）
-			const pz = THREE.MathUtils.clamp(p.z, PORCH_Z0, PORCH_Z1)
-			if (pz !== p.z) {
-				p.z = pz
-				this.vel.z = 0
-			}
-			if (p.x < PORCH_X_MIN) {
-				p.x = PORCH_X_MIN
-				this.vel.x = 0
-			}
-			if (p.y > PORCH_CEIL) {
-				p.y = PORCH_CEIL
-				this.vel.y = Math.min(this.vel.y, 0)
-			}
-		} else if (p.z > 3.0) {
+		if (p.z > 3.0) {
+			// 坝坝（南向室外平台）：x 放宽到 ±5.5
 			const cx = THREE.MathUtils.clamp(p.x, -5.5, 5.5)
 			if (cx !== p.x) {
 				p.x = cx
 				this.vel.x = 0
 			}
+		} else if (p.x < -3.5) {
+			// 西墙外侧：z 超出门廊范围的是墙体段（从坝坝北缘顶回），其余限制在门廊内
+			if (p.z > PORCH_Z1) {
+				p.z = 3.0
+				this.vel.z = Math.max(this.vel.z, 0)
+			} else {
+				const pz = THREE.MathUtils.clamp(p.z, PORCH_Z0, PORCH_Z1)
+				if (pz !== p.z) {
+					p.z = pz
+					this.vel.z = 0
+				}
+				if (p.x < PORCH_X_MIN) {
+					p.x = PORCH_X_MIN
+					this.vel.x = 0
+				}
+				if (p.y > PORCH_CEIL) {
+					p.y = PORCH_CEIL
+					this.vel.y = Math.min(this.vel.y, 0)
+				}
+			}
+		} else if (p.x > 3.5) {
+			// 东墙外侧（仅从坝坝越界可达）：顶回坝坝
+			p.z = 3.0
+			this.vel.z = Math.max(this.vel.z, 0)
 		} else {
+			// 室内：门开且对准门洞才可穿过西墙
 			const cx = THREE.MathUtils.clamp(p.x, inDoorGate ? PORCH_X_MIN : -3.5, 3.5)
 			if (cx !== p.x) {
 				p.x = cx

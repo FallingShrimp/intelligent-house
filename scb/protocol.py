@@ -27,6 +27,8 @@ class StrictModel(BaseModel):
 # ---------------- 1. 枚举 ----------------
 
 class Role(str, Enum):
+    """连接身份标签（PB/SCB 为对等体，PF 由 PB 渲染通道受理）"""
+    PB = "pb"
     SCB = "scb"
     PF = "pf"
 
@@ -227,10 +229,11 @@ class ConfigUpdatePayload(StrictModel):
 
 
 class WelcomePayload(StrictModel):
-    """hello 应答，携带分配的 client_id 与全量快照"""
+    """hello 应答，携带分配的 client_id；PB 对端附全量快照与 pb_id，SCB 对端无快照"""
     client_id: str
     server_ts: int
-    snapshot: StateSnapshotPayload
+    snapshot: Optional[StateSnapshotPayload] = None  # 仅 PB（状态事实源）携带
+    pb_id: Optional[str] = None  # 仅 PB 对端携带（身份标签 + 组网收敛）
 
 
 class ErrorPayload(StrictModel):
