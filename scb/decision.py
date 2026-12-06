@@ -1,8 +1,8 @@
-"""SCB 决策与防误触引擎（docs 6.2）：
+"""SCB 决策与防误触引擎（试验制，docs 6.2）：
 
 - 置信度阈值：ρ ≥ 0.45（可调）
-- 连续确认：连续 N（默认 3）个窗口识别结果一致
-- 时间约束：N 次确认须在 5 秒内完成，超时重置
+- 连续确认：连续 N（默认 1）轮试验识别结果一致（1 = 每轮独立判决）
+- 时间约束：N 轮确认须在 window_time_limit_s（默认 60s）内完成，超时重置
 - 指令冷却：同一指令触发后 3 秒内不再重复触发
 输出确认的类别索引（由上层映射为 cmd_id）。
 """
@@ -39,8 +39,8 @@ def freq_of(class_idx: int, frequencies: list[float]) -> float:
 class DecisionEngine:
     """滑动窗口连续解码决策：一致窗口计数 + 时间约束 + 冷却"""
 
-    def __init__(self, threshold: float = 0.45, confirm_count: int = 3,
-                 cooldown_s: float = 3.0, window_time_limit_s: float = 5.0):
+    def __init__(self, threshold: float = 0.45, confirm_count: int = 1,
+                 cooldown_s: float = 3.0, window_time_limit_s: float = 60.0):
         self.threshold = threshold
         self.confirm_count = confirm_count
         self.cooldown_s = cooldown_s
@@ -64,7 +64,7 @@ class DecisionEngine:
             self._streak_start = now
             return None
         self._streak_count += 1
-        # 3) 时间约束：confirm_count 次确认须在 window_time_limit_s 内完成
+        # 3) 时间约束：confirm_count 轮确认须在 window_time_limit_s 内完成
         if now - self._streak_start > self.window_time_limit_s:
             self._streak_class = class_idx
             self._streak_count = 1

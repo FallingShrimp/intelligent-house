@@ -104,7 +104,8 @@ def build_acquisition(cfg) -> BaseAcquisition:
                               channels=cfg.channels)
     if cfg.mode == "ble":
         return BleAcquisition(srate=cfg.srate,
-                              provider_path=Path(cfg.eeg_provider_path))
+                              provider_path=Path(cfg.eeg_provider_path),
+                              ble_device_name=cfg.ble_device_name)
     raise ValueError(f"未知采集模式：{cfg.mode}（应为 nd8 | ble）")
 
 
@@ -119,12 +120,16 @@ class BleAcquisition(BaseAcquisition):
     """
 
     def __init__(self, srate: int = 250, provider_path: Path | None = None,
-                 buffer_s: float = 40.0):
+                 ble_device_name: str | None = None, buffer_s: float = 40.0):
         if provider_path is not None and str(provider_path) not in sys.path:
             sys.path.insert(0, str(provider_path))
         import config as provider_config  # noqa: 复用 EEG-Provider 参数（UUID/采样率/通道表）
         from ble_receiver import BleEegReceiver  # noqa: 复用 EEG-Provider 采集，延迟导入
         from eeg_preprocess import reorder_channels
+
+        if ble_device_name:
+            provider_config.BLE_DEVICE_NAME = ble_device_name
+        self.device_name = ble_device_name or provider_config.BLE_DEVICE_NAME
 
         self.channels = list(provider_config.TARGET_CHANNEL_ORDER)
         self.srate = int(srate)
@@ -146,7 +151,7 @@ class BleAcquisition(BaseAcquisition):
         self._receiver = BleEegReceiver(self._on_sample, log)
         self._receiver.start_thread()
         self._receiver.enable_capture()
-        log(f"BLE 接收线程已启动（扫描 MI_8CH，{device_rate:g}Hz → {self.srate}Hz，自动重连）")
+        log(f"BLE 接收线程已启动（扫描 {self.device_name}，{device_rate:g}Hz → {self.srate}Hz，自动重连）")
 
     def _on_sample(self, sample) -> None:
         """BLE 回调：通道重排 → µV → 降采样入缓存（异常样本静默丢弃）"""

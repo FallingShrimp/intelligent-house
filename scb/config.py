@@ -33,12 +33,13 @@ class SCBConfig:
         default_factory=lambda: [8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0]
     )                                           # 8 类刺激频率，对应 CMD_01–CMD_08
     threshold: float = 0.45                     # 置信度阈值 ρ
-    confirm_count: int = 3                      # 连续确认窗口数
+    confirm_count: int = 1                      # 连续确认试验轮数（1 = 每轮独立判决）
     cooldown_s: float = 3.0                     # 同一指令冷却时间
     decode_window_s: float = 3.0                # 解码窗口长度
     nd8_host: str = "127.0.0.1"                 # ND8 设备地址
     nd8_port: int = 8899
     eeg_provider_path: str = r"D:\Project\Joule-providers\EEG-Provider"  # BLE 采集复用工程路径
+    ble_device_name: str = "BCI_D"              # BLE 设备名（覆盖 EEG-Provider 的 BLE_DEVICE_NAME，不修改该工程）
     srate: int = 250                            # 输出采样率（重采样后）
     record_srate: int = 1000                    # ND8 内部记录率
     heartbeat_interval_s: float = 5.0           # 心跳周期

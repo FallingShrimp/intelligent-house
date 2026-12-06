@@ -71,17 +71,16 @@ def render_preview(config: dict):
         block = draw_block_image(cmd, config, frame_no=0,
                                  block_w=layout["block_w"],
                                  block_h=layout["block_h"],
-                                 label_h=layout["label_h"],
-                                 env=PREVIEW_ENV)
+                                 env=PREVIEW_ENV, flicker=False)
         img.paste(block, (x, y))
         # 块左上角外沿标注块位置（像素坐标）与网格序号
         draw.text((x + 6, y + 6), f"#{i + 1} pos=({x},{y})",
                   font=pos_font, fill=(255, 230, 80))
 
     # 底部整屏参数说明
-    note = (f"静态预览（env={PREVIEW_ENV}）："
+    note = (f"静态预览（env={PREVIEW_ENV}，绘制指令文字）："
             f"{config['layout']['rows']}x{config['layout']['cols']} 网格 · 刷新率 {rr:.0f} Hz · "
-            f"周期 {fpc} 帧 · 亮度 30%–100% 正弦调制 · 实际运行 stimulus.py")
+            f"周期 {fpc} 帧 · 白色块 30%–100% 正弦调制 · 实际运行 stimulus.py")
     draw_center_text(draw, win_w / 2, win_h - win_h * 0.022, note, foot_font, (140, 140, 140))
     return img
 

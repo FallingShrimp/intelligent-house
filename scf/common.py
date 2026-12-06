@@ -8,8 +8,9 @@ SCF 公共工具模块：配置加载、2×4 网格布局计算、正弦亮度�
 亮度包络设计（借鉴 NDDrone-SDK 预渲染帧思想）：
   每个刺激块按其 freq_hz 与 refresh_rate 逐帧计算正弦亮度系数
       env(n) = 0.65 + 0.35 * sin(2π · f · n / refresh_rate)
-  即亮度在 30%～100% 之间正弦调制；块基色与 env 相乘得到当帧像素色，
-  大面积亮度闪烁即为 SSVEP 刺激源，块底色（色相）用于视觉区分指令。
+  即亮度在 30%～100% 之间正弦调制；白色块基色与 env 相乘得到当帧像素色，
+  大面积亮度闪烁即为 SSVEP 刺激源。块中心恒定绘制红色注视十字；
+  指令文字（icon/label/频率）仅在非闪烁的静态帧上绘制。
 """
 from __future__ import annotations
 
@@ -49,8 +50,7 @@ def compute_layout(config: dict, window_size: tuple[int, int] | None = None) -> 
     按 2×4 网格计算 8 个刺激块在整屏中的像素布局（块尺寸自适应窗口）。
 
     返回 dict：
-      block_w / block_h : 单个块图像像素尺寸（含底部标签带）
-      label_h           : 底部标签带高度（label_ratio × block_h）
+      block_w / block_h : 单个块图像像素尺寸
       positions         : 8 个块的左上角像素坐标 [(x, y), ...]，行优先，
                           顺序与 config["commands"] 一一对应
     """
@@ -66,7 +66,6 @@ def compute_layout(config: dict, window_size: tuple[int, int] | None = None) -> 
     gx, gy = win_w * gap, win_h * gap                # 块间距
     block_w = int((win_w - 2 * mx - (cols - 1) * gx) / cols)
     block_h = int((win_h - 2 * my - (rows - 1) * gy) / rows)
-    label_h = int(block_h * float(lay["label_ratio"]))
 
     positions = []
     for row in range(rows):
@@ -77,7 +76,6 @@ def compute_layout(config: dict, window_size: tuple[int, int] | None = None) -> 
     return {
         "block_w": block_w,
         "block_h": block_h,
-        "label_h": label_h,
         "positions": positions,
         "window_size": (win_w, win_h),
     }
@@ -158,16 +156,16 @@ def draw_center_text(draw, cx: float, cy: float, text: str, font, fill) -> None:
 
 
 def draw_block_image(cmd: dict, config: dict, frame_no: int,
-                     block_w: int, block_h: int, label_h: int,
-                     env: float | None = None):
+                     block_w: int, block_h: int,
+                     env: float | None = None, flicker: bool = True):
     """
     绘制单个刺激块的第 frame_no 帧图像（PIL Image，RGB）。
 
     结构：
-      · 上部闪烁区：块基色 × 亮度包络 env；中央绘制 icon 汉字
-        （icon 颜色 = 基色 × env × 0.5，随背景同步调制、始终可辨）
-      · 下部标签带：固定深灰底，两行文字——指令 label（中文优先，
-        字体缺失时退化为 label_en）+ 「频率 · 指令编号」小字
+      · 白色块基色 × 亮度包络 env，整块面积亮度闪烁即 SSVEP 刺激源
+      · 块中心恒定绘制红色注视十字（不受 env 调制，闪烁/静态均存在）
+      · flicker=False（静态帧）时额外绘制指令文字：中央 icon 汉字、
+        label（中文优先，字体缺失时退化为 label_en）与「频率 · 指令编号」小字
 
     env 为 None 时按 frame_no / freq_hz / refresh_rate 实时计算；
     预览图可显式传入固定 env（如 0.65）绘制静态帧。
@@ -177,27 +175,30 @@ def draw_block_image(cmd: dict, config: dict, frame_no: int,
     if env is None:
         env = brightness_env(frame_no, float(cmd["freq_hz"]),
                              float(config["refresh_rate"]))
-    base = cmd["color"]
-    flick_h = block_h - label_h
 
     img = Image.new("RGB", (block_w, block_h), (0, 0, 0))
-    flick = Image.new("RGB", (block_w, flick_h), modulate(base, env))
-    d = ImageDraw.Draw(flick)
-    # 中央 icon 汉字（面积小，主要 SSVEP 能量来自整块背景亮度调制）
-    icon_font = load_font(int(flick_h * 0.42))
-    draw_center_text(d, block_w / 2, flick_h * 0.46, cmd["icon"], icon_font,
-                     modulate(base, env * 0.5))
-    img.paste(flick, (0, 0))
-
-    # 底部标签带（不参与闪烁，保证文字全程可读）
-    band = Image.new("RGB", (block_w, label_h), (18, 18, 18))
-    bd = ImageDraw.Draw(band)
-    # 中文优先，中文字体缺失时退化英文 label
-    label_text = cmd["label"] if has_cjk_font() else cmd.get("label_en", cmd["id"])
-    label_font = load_font(int(label_h * 0.40))
-    draw_center_text(bd, block_w / 2, label_h * 0.38, label_text, label_font, (235, 235, 235))
-    sub_font = load_font(int(label_h * 0.28))
-    draw_center_text(bd, block_w / 2, label_h * 0.78,
-                     f"{float(cmd['freq_hz']):.1f} Hz · {cmd['id']}", sub_font, (150, 150, 150))
-    img.paste(band, (0, flick_h))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, block_w - 1, block_h - 1],
+                fill=modulate((255, 255, 255), env))
+    if not flicker:
+        # 静态帧（非闪烁）才绘制文字，闪烁帧保持纯亮度调制；
+        # 字号同时受块宽约束，避免长指令名横向溢出
+        label_text = cmd["label"] if has_cjk_font() else cmd.get("label_en", cmd["id"])
+        icon_font = load_font(int(min(block_h, block_w) * 0.28))
+        draw_center_text(d, block_w / 2, block_h * 0.26, cmd["icon"],
+                         icon_font, (45, 45, 45))
+        label_font = load_font(int(min(block_h * 0.16, block_w * 0.085)))
+        draw_center_text(d, block_w / 2, block_h * 0.62, label_text,
+                         label_font, (25, 25, 25))
+        sub_font = load_font(int(min(block_h * 0.12, block_w * 0.048)))
+        draw_center_text(d, block_w / 2, block_h * 0.78,
+                         f"{float(cmd['freq_hz']):.1f} Hz · {cmd['id']}",
+                         sub_font, (110, 110, 110))
+    arm = int(min(block_w, block_h) * 0.16)
+    thick = max(4, int(min(block_w, block_h) * 0.025))
+    cx, cy = block_w // 2, block_h // 2
+    d.rectangle([cx - arm, cy - thick // 2, cx + arm, cy + thick // 2],
+                fill=(255, 0, 0))
+    d.rectangle([cx - thick // 2, cy - arm, cx + thick // 2, cy + arm],
+                fill=(255, 0, 0))
     return img

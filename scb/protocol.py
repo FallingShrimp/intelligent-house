@@ -165,7 +165,7 @@ class Evidence(StrictModel):
     """解码证据（PB 仅记录日志，不参与路由）"""
     freq_hz: float      # FBCCA 识别出的刺激频率
     window_ms: int
-    confirm_count: int  # 连续一致窗口数
+    confirm_count: int  # 连续一致试验轮数
 
 
 class DeviceCommandPayload(StrictModel):

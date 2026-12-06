@@ -20,8 +20,8 @@ SCF SSVEP 预渲染帧图生成器（PIL 实现，借鉴 NDDrone-SDK 预渲染�
   scf/frames/prompt.png                       整屏提示帧（开始前的操作说明画面）
 
 帧序列设计：每个刺激块按其 freq_hz 与 refresh_rate 计算正弦亮度包络
-（亮度在 30%～100% 灰度间变化），块背景色（色相）区分指令，
-底部绘制中文指令文字标签（无中文字体时退化英文）。
+（白色块亮度在 30%～100% 灰度间变化），块中心恒定绘制红色注视十字；
+指令文字仅在静态帧（prompt.png 等非闪烁画面）上绘制。
 """
 from __future__ import annotations
 
@@ -99,8 +99,7 @@ def draw_prompt_image(config: dict, layout: dict):
         block = draw_block_image(cmd, config, frame_no=0,
                                  block_w=layout["block_w"],
                                  block_h=layout["block_h"],
-                                 label_h=layout["label_h"],
-                                 env=0.65)  # 静态中等亮度
+                                 env=0.65, flicker=False)  # 静态中等亮度，绘制文字
         mini.paste(block, (x, y))
     avail_h = int(win_h * 0.68)   # 标题区与底部说明之间的高度
     avail_w = int(win_w * 0.92)
@@ -115,7 +114,7 @@ def draw_prompt_image(config: dict, layout: dict):
     freqs = "/".join(f"{float(c['freq_hz']):.0f}" for c in config["commands"])
     draw_center_text(draw, win_w / 2, win_h - win_h * 0.035,
                      f"刷新率 {rr} Hz · 周期 {fpc} 帧 · 频率表 {freqs} Hz · "
-                     f"亮度 30%–100% 正弦调制",
+                     f"白色块 30%–100% 正弦调制 · 中心红色注视十字",
                      foot_font, (120, 120, 120))
     return img
 
@@ -134,7 +133,7 @@ def generate(config: dict, frames_per_cycle: int, outdir: str) -> None:
               f"帧序回绕时会出现相位跳变：{', '.join(bad)}")
 
     layout = compute_layout(config)
-    block_w, block_h, label_h = layout["block_w"], layout["block_h"], layout["label_h"]
+    block_w, block_h = layout["block_w"], layout["block_h"]
     rr = float(config["refresh_rate"])
     total = len(config["commands"]) * frames_per_cycle
     done = 0
@@ -146,7 +145,7 @@ def generate(config: dict, frames_per_cycle: int, outdir: str) -> None:
         for frame_no in range(frames_per_cycle):
             env = brightness_env(frame_no, freq, rr)
             img = draw_block_image(cmd, config, frame_no,
-                                   block_w, block_h, label_h, env=env)
+                                   block_w, block_h, env=env)
             img.save(os.path.join(cmd_dir, f"{frame_no}.png"))
             done += 1
         print(f"[SCF] {cmd['id']}（{cmd['label']}，{freq:.1f} Hz）"
@@ -156,7 +155,7 @@ def generate(config: dict, frames_per_cycle: int, outdir: str) -> None:
     draw_prompt_image(config, layout).save(prompt_path)
     print(f"[SCF] 提示帧已生成 -> {prompt_path}")
     print(f"[SCF] 完成：{done} 帧块图 + 1 张提示帧（块尺寸 {block_w}x{block_h}，"
-          f"标签带 {label_h}px）")
+          f"白色块 + 红色注视十字，文字仅静态帧绘制）")
 
 
 def main(argv=None) -> int:

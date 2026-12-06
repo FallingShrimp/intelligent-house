@@ -7,8 +7,7 @@
     "rows": 2,
     "cols": 4,
     "margin_ratio": 0.04,
-    "gap_ratio": 0.03,
-    "label_ratio": 0.18
+    "gap_ratio": 0.03
   },
   "commands": [
     {

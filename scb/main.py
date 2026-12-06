@@ -1,4 +1,5 @@
-"""SCB 异步入口：ND8 采集循环运行解码管线（FBCCA → 决策 → 上报 PB）；
+"""SCB 异步入口：试验制解码管线——等待 SCF 空格触发的闪烁轮次，采集本次
+解调数据，闪烁完成后 FBCCA 解码 → 决策 → 上报 PB；
 --smoke 仅发出 3 条确认指令后退出（联调用）。
 
 启动方式（在 scb 目录下）：python -m scb.main [--smoke]
@@ -22,6 +23,7 @@ from scb.client import SCBClient
 from scb.config import SCBConfig, load_config, load_scf_sync
 from scb.decision import CMD_ACTIONS, DecisionEngine, cmd_id_of, freq_of
 from scb.decoder import SSVEPDecoder
+from scb.experiment_recorder import save_experiment
 from scb.protocol import ConfigUpdatePayload, DecodeStatusPayload, Evidence
 from scb.server import run_peer_server
 
@@ -36,10 +38,9 @@ for _stream in (sys.stdout, sys.stderr):
 logger = logging.getLogger("scb.main")
 
 # 管线常量
-STEP_S = 0.25            # 滑动窗口步长
+SYNC_POLL_S = 0.1        # SCF 同步文件轮询周期
 SMOKE_COMMANDS = 3       # --smoke 需发出的确认指令数
 SMOKE_TOTAL_TIMEOUT = 90  # smoke 总超时（秒）
-PIPELINE_LOG_EVERY = 4   # 每 N 个窗口打印一次解码摘要
 
 
 def setup_logging() -> None:
@@ -55,9 +56,9 @@ def log_scf_sync() -> None:
     if sync is None:
         logger.info("SCF 同步文件不存在（../scf/stimulus_sync.json），跳过")
         return
-    logger.info("SCF 刺激同步：freqs=%s start=%s end=%s",
-                sync.get("frequencies"), sync.get("stimulus_start_ms"),
-                sync.get("stimulus_end_ms"))
+    logger.info("SCF 刺激同步：freqs=%s start=%s end=%s trials=%d",
+                sync.get("frequencies"), sync.get("started_at_ms"),
+                sync.get("ended_at_ms"), len(sync.get("trials") or []))
 
 
 def make_status_provider(cfg: SCBConfig, acq):
@@ -115,38 +116,65 @@ async def run_pipeline(cfg: SCBConfig, smoke: bool) -> int:
 
         log_scf_sync()
         logger.info("解码参数：mode=%s freqs=%s threshold=%.2f confirm=%d "
-                    "cooldown=%.1fs window=%.1fs",
+                    "cooldown=%.1fs window=%.1fs（试验制：SCF 空格触发）",
                     cfg.mode, cfg.frequencies, cfg.threshold, cfg.confirm_count,
                     cfg.cooldown_s, cfg.decode_window_s)
 
-        # 窗口起始时间戳（ms）：首窗覆盖「过去 epoch 长度」的数据，之后按步长前移
-        start_ms = time.time_ns() // 1_000_000 - int(decoder.epoch_length_s * 1000)
+        # 启动时忽略同步文件中的历史轮次，只解调 SCB 运行期间的新试验
+        history = (load_scf_sync() or {}).get("trials") or []
+        last_trial_start: int | None = int(history[-1]["start_ms"]) if history else None
+        if last_trial_start is not None:
+            logger.info("忽略历史刺激轮次（最后一条 start_ms=%s），等待新一轮闪烁",
+                        last_trial_start)
+        # lag 前置段（ms）：predict 内部截取 [lag, lag+winLEN)，故读取起点前推 lag，
+        # 使解码窗恰好对齐闪烁起点
+        lag_ms = int(round(decoder.lag / decoder.srate * 1000))
         sent_via_pb = 0
         offline_confirms = 0
-        window_count = 0
-        decode_times: list[float] = []
+        trial_count = 0
         deadline = time.monotonic() + SMOKE_TOTAL_TIMEOUT
-        next_beat = time.monotonic()
 
         while True:
-            # 采集（SDK 同步接口放线程池，避免阻塞事件循环）
-            epoch = await asyncio.to_thread(acq.read_epoch, start_ms,
+            # 轮询 SCF 同步文件：新一轮闪烁（空格触发）在结束后写入 trials
+            trial: dict | None = None
+            while True:
+                trials = (load_scf_sync() or {}).get("trials") or []
+                if trials and int(trials[-1]["start_ms"]) != last_trial_start:
+                    trial = trials[-1]
+                    last_trial_start = int(trial["start_ms"])
+                    break
+                if smoke and time.monotonic() > deadline:
+                    break
+                await asyncio.sleep(SYNC_POLL_S)
+            if trial is None:
+                logger.error("smoke 总超时（%ds），未等到新的刺激轮次，已发 %d 条",
+                             SMOKE_TOTAL_TIMEOUT, sent_via_pb)
+                break
+
+            trial_count += 1
+            logger.info("第 %d 轮闪烁 %d–%d ms（时长 %.1fs，%s 帧），开始解调",
+                        trial["trial"], trial["start_ms"], trial["end_ms"],
+                        trial["duration_ms"] / 1000.0,
+                        trial.get("frames_played", "?"))
+
+            # 采集本试验数据（SDK 同步接口放线程池，避免阻塞事件循环）：
+            # 读取 [start-lag, start+window]，predict 截取后解码窗恰为闪烁期
+            read_ms = int(trial["start_ms"]) - lag_ms
+            epoch = await asyncio.to_thread(acq.read_epoch, read_ms,
                                             decoder.epoch_length_s)
-            start_ms += int(STEP_S * 1000)
 
             # FBCCA 解码 → 决策
             t0 = time.perf_counter()
             class_idx, rho = decoder.predict(epoch)
-            decode_times.append(time.perf_counter() - t0)
-            window_count += 1
+            decode_ms = (time.perf_counter() - t0) * 1000
+            logger.info("trial#%d 识别 %.1fHz (%s) ρ=%.3f 阈值=%.2f 解码耗时 %.1fms",
+                        trial_count, freq_of(class_idx, cfg.frequencies),
+                        cmd_id_of(class_idx).value, rho, cfg.threshold, decode_ms)
             confirmed = decision.update(class_idx, rho)
-
-            if window_count % PIPELINE_LOG_EVERY == 0:
-                rate = 1.0 / (sum(decode_times[-20:]) / len(decode_times[-20:]))
-                client.decode_rate_hz = round(rate, 2)
-                logger.info("win#%d 识别 %.1fHz (%s) ρ=%.3f 阈值=%.2f 解码速率≈%.1fHz",
-                            window_count, freq_of(class_idx, cfg.frequencies),
-                            cmd_id_of(class_idx).value, rho, cfg.threshold, rate)
+            if confirmed is None:
+                logger.info("trial#%d 未确认，不下发指令（ρ=%.3f 阈值=%.2f，"
+                            "需 ≥阈值且过连续确认/冷却）", trial_count, rho,
+                            decision.threshold)
 
             if confirmed is not None:
                 device_id, action = CMD_ACTIONS[cmd_id_of(confirmed).value]
@@ -161,16 +189,19 @@ async def run_pipeline(cfg: SCBConfig, smoke: bool) -> int:
                 else:
                     offline_confirms += 1
 
+                # 实验记录：截取本次试验的解码窗（闪烁期）真实 EEG 渲染为波形图保存
+                try:
+                    png = await asyncio.to_thread(
+                        save_experiment,
+                        epoch[:, decoder.lag:decoder.lag + decoder.win_len_points],
+                        cfg.srate, cfg.channels, cmd_id_of(confirmed).value,
+                        freq_of(confirmed, cfg.frequencies), rho, trial_count)
+                    logger.info("实验记录已保存：%s", png)
+                except Exception:
+                    logger.exception("实验记录保存失败")
+
             if smoke and (sent_via_pb >= SMOKE_COMMANDS):
                 break
-            if smoke and time.monotonic() > deadline:
-                logger.error("smoke 总超时（%ds），已发 %d 条", SMOKE_TOTAL_TIMEOUT,
-                             sent_via_pb)
-                break
-
-            # 固定节拍（0.25s 步长）
-            next_beat += STEP_S
-            await asyncio.sleep(max(0.0, next_beat - time.monotonic()))
 
         if not smoke:
             return 0

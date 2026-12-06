@@ -1,5 +1,5 @@
 {
-  "started_at_ms": 1795337237281,
+  "started_at_ms": 1796442484044,
   "refresh_rate": 60.0,
   "frequencies": [
     8.0,
@@ -13,18 +13,53 @@
   ],
   "frame_count": 60,
   "window_size": [
-    1707,
-    1067
+    1920,
+    1080
   ],
-  "actual_frame_rate": 239.3226,
+  "actual_frame_rate": null,
   "trials": [
     {
       "trial": 1,
-      "start_ms": 1795337237281,
-      "end_ms": 1795337238814,
-      "duration_ms": 1533,
-      "frames_played": 2
+      "start_ms": 1796442484044,
+      "end_ms": 1796442487022,
+      "duration_ms": 2978,
+      "frames_played": 180
+    },
+    {
+      "trial": 2,
+      "start_ms": 1796442512288,
+      "end_ms": 1796442515272,
+      "duration_ms": 2984,
+      "frames_played": 180
+    },
+    {
+      "trial": 3,
+      "start_ms": 1796442533026,
+      "end_ms": 1796442536006,
+      "duration_ms": 2980,
+      "frames_played": 180
+    },
+    {
+      "trial": 4,
+      "start_ms": 1796442549618,
+      "end_ms": 1796442552589,
+      "duration_ms": 2971,
+      "frames_played": 180
+    },
+    {
+      "trial": 5,
+      "start_ms": 1796442561029,
+      "end_ms": 1796442564006,
+      "duration_ms": 2977,
+      "frames_played": 180
+    },
+    {
+      "trial": 6,
+      "start_ms": 1796442584546,
+      "end_ms": 1796442587523,
+      "duration_ms": 2977,
+      "frames_played": 180
     }
   ],
-  "ended_at_ms": 1795337238815
+  "ended_at_ms": 1796442600446
 }

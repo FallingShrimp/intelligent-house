@@ -1,4 +1,4 @@
 @echo off
 start .\start-backend
-start .\start-frontend-dev
+start .\start-frontend
 @echo on
