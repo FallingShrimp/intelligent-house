@@ -1,16 +1,14 @@
 import asyncio
 
 import command
-
-
-async def ainput(prompt) -> str:
-    return await asyncio.get_running_loop().run_in_executor(None, input, prompt)
+import rpc
 
 
 async def main():
-    r, w = await asyncio.open_connection("192.168.43.251", 25565)
-    w.write(command.light(r=255, g=255, b=0))
-    await w.drain()
+    client = rpc.RpcClient()
+    await client.connect(("192.168.43.251", 25565))
+    # await client.call(command.lightloop(s=False))
+    await client.call(command.light(r=0, g=0, b=0))
 
 
 asyncio.run(main())

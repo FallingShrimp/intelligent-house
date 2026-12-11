@@ -1,24 +1,12 @@
-import json
-
+mainLight = None
+curtain = None
+door = None
 try:
-    from machine import Pin
-    from neopixel import NeoPixel
+    from devices import isDevicesConnected, led, servo, stepper
 
-    led = NeoPixel(Pin(48, Pin.OUT), n=1)
+    mainLight = led.LightLED(48)
+    if isDevicesConnected():
+        curtain = stepper.Stepper(13, 12, 14, 27)
+        door = servo.Servo(25)
 except ImportError:
-    from collections.abc import Callable
-    from typing import Any, TypeVar
-
-    T = TypeVar("T", list, Any)
-
-    led = None
-commands = {}
-
-
-def cmd(func: "Callable[...,Any]") -> "Callable[..., bytes]":
-    commands[func.__name__] = func
-
-    def wrapper(**kwargs):
-        return f"{json.dumps({'cmd': func.__name__, 'args': kwargs})}\n".encode()
-
-    return wrapper
+    pass

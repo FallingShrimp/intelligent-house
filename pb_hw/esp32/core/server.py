@@ -1,7 +1,7 @@
 import asyncio
 
 import ujson
-from device import commands
+from rpc import methods
 
 
 async def tcpHandle(r, w):
@@ -11,7 +11,7 @@ async def tcpHandle(r, w):
             message = ujson.loads(data)
             command = message["cmd"]
             args = message["args"]
-            func = commands.get(command)
+            func = methods.get(command)
             if func is not None:
                 print(f"command {command} with {args}")
                 try:

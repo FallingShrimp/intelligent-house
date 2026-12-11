@@ -1,0 +1,2 @@
+def isDevicesConnected():
+    return False

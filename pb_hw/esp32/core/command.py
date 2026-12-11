@@ -1,15 +1,28 @@
 import state
-from device import cmd, led
+from device import curtain, door, mainLight
+from rpc import remote
 
-ALLIN = "COMMAND STORE ALL-IN"
 
-
-@cmd
+@remote
 async def light(r, g, b):
-    led[0] = (r, g, b)
-    led.write()
+    if state.lightloop:
+        return
+    mainLight.color(r, g, b)
 
 
-@cmd
+@remote
 async def lightloop(s):
     state.lightloop = s
+
+
+@remote
+async def doorState(s):
+    door.goto(90 if s else 0)
+
+
+@remote
+async def curtainState(s):
+    curtain.rotate(360 if s else -360)
+
+
+STATE = "rpc loaded"

@@ -3,22 +3,21 @@ import asyncio
 import server
 import state
 import wifi
-from command import ALLIN, led
+from command import STATE, mainLight
 
 wifi.load()
-print(ALLIN)
+print(STATE)
 
 
 async def lightLoop():
     while True:
         if state.lightloop:
-            led[0] = (255, 255, 0)
-            led.write()
+            mainLight.color(255, 255, 0)
             await asyncio.sleep(5)
-            led[0] = (255, 0, 255)
-            led.write()
+            mainLight.color(255, 0, 255)
             await asyncio.sleep(5)
             print("led heartbeat")
+        await asyncio.sleep(1)
 
 
 async def main():
