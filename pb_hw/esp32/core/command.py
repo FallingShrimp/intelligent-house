@@ -23,6 +23,7 @@ async def lightswitch():
 @remote
 async def lightloop(s):
     state.lightloop = s
+    mainLight.color(0, 0, 0)
 
 
 @remote

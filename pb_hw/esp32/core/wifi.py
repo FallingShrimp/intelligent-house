@@ -1,16 +1,42 @@
+import asyncio
 import time
 
+import device
 from network import WLAN
 
-wlan = WLAN()
-wlan.active(True)
-wlan.disconnect()
-wlan.config(hostname="intellihouse1145")
 
+class WifiManager:
+    def __init__(self) -> None:
+        self.wlan = WLAN()
+        self.wlan.active(True)
+        self.wlan.config(hostname="intellihouse1145")
+        self.loading = False
 
-def load():
-    wlan.connect("A" * 5, "B" * 8)
-    while not wlan.isconnected():
-        time.sleep(1)
-        print("wait wifi")
-    print("wifi loaded")
+    def reload(self):
+        self.loading = True
+        lightState = False
+        print("wifi loading")
+        self.wlan.disconnect()
+        self.wlan.connect(device.configs["ssid"], device.configs["password"])
+        while not self.wlan.isconnected():
+            if lightState:
+                device.mainLight.color(255, 0, 255)
+                lightState = False
+            else:
+                device.mainLight.color(0, 0, 255)
+                lightState = True
+            time.sleep(0.5)
+            print("wait wifi")
+        print("wifi loaded")
+        device.mainLight.color(0, 255, 0)
+        time.sleep(3)
+        device.mainLight.color(0, 0, 0)
+        self.loading = False
+
+    async def stateGuard(self):
+        while True:
+            while not self.loading:
+                if not self.wlan.isconnected():
+                    self.reload()
+                await asyncio.sleep(1)
+            await asyncio.sleep(1)
