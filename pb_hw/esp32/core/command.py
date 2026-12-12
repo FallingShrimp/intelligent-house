@@ -4,10 +4,20 @@ from rpc import remote
 
 
 @remote
-async def light(r, g, b):
+async def light(s: bool):
     if state.lightloop:
         return
-    mainLight.color(r, g, b)
+    mainLight.color(255 * s, 255 * s, 255 * s)
+    state.lighton = s
+
+
+@remote
+async def lightswitch():
+    if state.lightloop:
+        return
+    state.lighton = not state.lighton
+    s = state.lighton
+    mainLight.color(255 * s, 255 * s, 255 * s)
 
 
 @remote

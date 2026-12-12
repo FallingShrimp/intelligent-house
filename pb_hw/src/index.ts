@@ -1,10 +1,11 @@
 /** PB-HW：与 SCB 使用 PB 的 /ws/peer 协议，状态变更经抽象硬件传输层派发。 */
 import { Elysia } from 'elysia'
 import pino from 'pino'
-import { HARDWARE_TRANSPORT, PB_ID, PORT } from './config'
+import { HARDWARE_HOST, HARDWARE_PORT, HARDWARE_TRANSPORT, PB_ID, PORT } from './config'
 import { DeviceAuthority } from './device_authority'
 import type { StateChangeEvent } from './device_authority'
 import { StubHardwareTransport } from './hardware/stub_transport'
+import { TcpHardwareTransport } from './hardware/tcp_transport'
 import type { HardwareDesiredState, HardwareTransport } from './hardware/types'
 import {
 	DecodeStatusPayloadSchema,
@@ -22,10 +23,11 @@ import type { ErrorCode, Role } from './protocol'
 export const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' })
 export const authority = new DeviceAuthority()
 
-/** 硬件协议到位后，在此按配置注入具体 HardwareTransport 实现。 */
+/** 按配置注入 HardwareTransport：tcp 直连 ESP32（默认），stub 为无硬件联调/测试桩。 */
 export function createHardwareTransport(name = HARDWARE_TRANSPORT): HardwareTransport {
+	if (name === 'tcp') return new TcpHardwareTransport(logger, HARDWARE_HOST, HARDWARE_PORT)
 	if (name === 'stub') return new StubHardwareTransport(logger)
-	throw new Error(`未知硬件传输层 ${name}；真实硬件适配器尚未实现`)
+	throw new Error(`未知硬件传输层 ${name}（可选：tcp / stub）`)
 }
 
 export const hardware = createHardwareTransport()
@@ -63,10 +65,24 @@ function broadcastChange(event: StateChangeEvent): void {
 authority.onChange(broadcastChange)
 
 function dispatchHardware(event: { deviceId: HardwareDesiredState['deviceId']; action?: HardwareDesiredState['action']; cmdId?: HardwareDesiredState['cmdId']; state: HardwareDesiredState['state'] }): void {
-	if (!event.action) return
 	void hardware
-		.applyDesiredState({ deviceId: event.deviceId, action: event.action, cmdId: event.cmdId ?? null, state: event.state, ts: Date.now() })
+		.applyDesiredState({ deviceId: event.deviceId, action: event.action ?? null, cmdId: event.cmdId ?? null, state: event.state, ts: Date.now() })
 		.catch((err) => logger.error({ device_id: event.deviceId, err: String(err) }, '硬件状态派发失败'))
+}
+
+/**
+ * 硬件链路（重）连就绪后的全量 resync：把权威快照逐台重新派发，
+ * 使离线期间丢失的指令 / 重启后的单片机收敛到 PB-HW 权威状态。
+ * 无固件映射的设备由传输层自行跳过，不影响 WS 侧状态语义。
+ */
+function resyncHardware(): void {
+	const snapshot = authority.snapshot()
+	for (const state of snapshot.devices) {
+		void hardware
+			.applyDesiredState({ deviceId: state.device_id, action: null, cmdId: null, state, ts: Date.now() })
+			.catch((err) => logger.error({ device_id: state.device_id, err: String(err) }, '硬件 resync 派发失败'))
+	}
+	logger.info({ devices: snapshot.devices.length, transport: hardware.transportName }, '硬件链路就绪，全量状态 resync')
 }
 
 function handleMessage(conn: Conn, raw: unknown): void {
@@ -137,7 +153,10 @@ export const app = new Elysia()
 
 export async function start(): Promise<void> {
 	hardware.onReport((report) => { if (!authority.applyHardwareReport(report)) logger.warn({ device_id: report.deviceId }, '忽略未知硬件上报设备') })
-	hardware.onConnectionChange((connected) => logger.info({ connected, transport: hardware.transportName }, '硬件链路状态变更'))
+	hardware.onConnectionChange((connected) => {
+		logger.info({ connected, transport: hardware.transportName }, '硬件链路状态变更')
+		if (connected) resyncHardware()
+	})
 	await hardware.start()
 	app.listen(PORT)
 	logger.info({ port: PORT, pb_id: PB_ID, transport: hardware.transportName }, 'PB-HW 已启动')

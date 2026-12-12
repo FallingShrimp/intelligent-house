@@ -14,9 +14,9 @@ import type { Action, CommandId, DeviceId, DeviceState } from '../protocol'
 /** 下行到硬件的一次期望状态派发（状态机已完成迁移，传输层负责把结果送达设备） */
 export interface HardwareDesiredState {
 	deviceId: DeviceId
-	/** 触发本次派发的指令动作（硬件协议可能按动作而非全量状态组帧） */
-	action: Action
-	/** 触发本次派发的 SSVEP 指令编码（手动/硬件上报来源时为空） */
+	/** 触发本次派发的指令动作；全量 resync 等无指令上下文的场景为 null */
+	action: Action | null
+	/** 触发本次派发的 SSVEP 指令编码（手动/硬件上报/resync 来源时为空） */
 	cmdId: CommandId | null
 	/** 迁移后的完整期望设备状态 */
 	state: DeviceState
