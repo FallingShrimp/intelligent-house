@@ -7,9 +7,8 @@
  *   （PointerLockControls + WASD）」间切换；第一人称下双击空格起飞，
  *   空格上升 / Ctrl 下降，再双击空格降落
  * - 统一渲染循环：推进补间、设备逐帧动画、渲染
- * - 鼠标左键场景交互：开门（仅解锁）/ 开关电视 / 开关空调 / 喝水
- *   （电视、空调经 ui_command 走 PB 状态机同步；门校验后端 locked 状态，
- *    门板开合与水位为本地视觉动画——协议中无对应状态字段）
+ * - 鼠标左键场景交互：大门开关（经 ui_command 走 PB 状态机同步，
+ *   门板开合动画由后端 open 状态驱动）/ 喝水（本地视觉动画——协议中无对应状态字段）
  * - 对外提供 applyDeviceState()，由 App.vue watch Pinia store 调用
  */
 import * as THREE from 'three'
@@ -92,8 +91,7 @@ export class SceneManager {
 	private interactables: THREE.Object3D[] = []
 	private pointerDownPos: { x: number; y: number } | null = null
 	private hoverThrottle = 0
-	private doorLocked = true       // 后端同步的锁状态（开门仅解锁时允许）
-	private doorOpen = false        // 门板开合（本地视觉状态）
+	private doorOpen = false        // 后端同步的门开合状态（供漫游穿门判定）
 	private waterEmpty = false      // 水杯是否已喝空（本地状态）
 	private waterRefillAt = 0       // 续水时刻（loop 秒钟）
 
@@ -174,8 +172,8 @@ export class SceneManager {
 	/** 应用设备状态（animate=false 用于全量快照首次同步，瞬时落位） */
 	applyDeviceState(state: DeviceState, animate = true) {
 		this.rigs.apply(state, animate)
-		// 缓存门锁状态：左键开门仅在后端报告解锁时允许
-		if (state.device_type === 'door_lock') this.doorLocked = state.locked
+		// 缓存门开合状态：漫游穿门判定使用
+		if (state.device_type === 'door') this.doorOpen = state.open
 	}
 
 	/** 切换视角模式 */
@@ -330,24 +328,13 @@ export class SceneManager {
 	}
 
 	/**
-	 * 执行交互：电视 / 空调经 ui_command 由 PB 状态机同步；门校验后端 locked；喝水为本地动画
+	 * 执行交互：大门开关经 ui_command 由 PB 状态机同步；喝水为本地动画
 	 */
 	private interact(tag: string) {
 		switch (tag) {
-			case 'tv':
-				this.onUiCommand?.('tv', 'toggle')
-				break
-			case 'ac':
-				this.onUiCommand?.('air_conditioner', 'toggle')
-				break
 			case 'door': {
-				if (this.doorLocked) {
-					this.onToast?.('门已上锁，请先在面板解锁')
-					break
-				}
-				this.doorOpen = !this.doorOpen
-				this.rigs.setDoorOpen(this.doorOpen)
-				this.onToast?.(this.doorOpen ? '开门' : '关门')
+				this.onUiCommand?.('front_door', 'toggle')
+				this.onToast?.(this.doorOpen ? '已请求关门' : '已请求开门')
 				break
 			}
 			case 'water': {
@@ -589,7 +576,7 @@ export class SceneManager {
 			this.orbit.update()
 		}
 
-		// 设备过渡动画与逐帧效果（补间、风口摆动、紧急红闪等）
+		// 设备过渡动画与逐帧效果（补间、灯光呼吸等）
 		this.rigs.update(dt, time)
 		this.renderer.render(this.scene, this.camera)
 	}

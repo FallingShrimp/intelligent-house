@@ -23,7 +23,6 @@ from scb.config import SCBConfig
 from scb.protocol import (
     CommandAckMsg,
     CommandAckPayload,
-    CommandParams,
     ConfigUpdateMsg,
     ConfigUpdatePayload,
     DecodeStatusMsg,
@@ -104,7 +103,7 @@ class _PBConnection:
             return None
         payload = DeviceCommandPayload(
             cmd_id=cmd_id, device_id=device_id, action=action,
-            params=CommandParams(), confidence=confidence, evidence=evidence,
+            confidence=confidence, evidence=evidence,
         )
         msg = DeviceCommandMsg(type="device_command", seq=self._next_seq(),
                                ts=now_ms(), payload=payload)

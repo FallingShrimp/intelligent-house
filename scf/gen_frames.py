@@ -16,7 +16,7 @@ SCF SSVEP 预渲染帧图生成器（PIL 实现，借鉴 NDDrone-SDK 预渲染�
 
 输出结构：
   scf/frames/{cmd_index:02d}/{frame_no}.png   各指令块的逐帧图（frame_no: 0..count-1，
-                                              cmd_index: 1..8，对应 CMD_01..CMD_08）
+                                              cmd_index: 1..len(commands)，对应 CMD_01..）
   scf/frames/prompt.png                       整屏提示帧（开始前的操作说明画面）
 
 帧序列设计：每个刺激块按其 freq_hz 与 refresh_rate 计算正弦亮度包络
@@ -70,9 +70,9 @@ def parse_args(argv=None):
 
 def draw_prompt_image(config: dict, layout: dict):
     """
-    绘制整屏提示帧 prompt.png：黑底 + 标题 + 操作说明 + 8 块静态预览 + 参数提示。
+    绘制整屏提示帧 prompt.png：黑底 + 标题 + 操作说明 + 各块静态预览 + 参数提示。
     刺激尚未开始，各块以固定中等亮度（env=0.65）呈现，不闪烁。
-    8 块先按真实布局合成整屏小图，再整体等比缩放放入标题与底部说明之间，
+    各块先按真实布局合成整屏小图，再整体等比缩放放入标题与底部说明之间，
     避免遮挡与溢出。
     """
     from PIL import Image, ImageDraw
@@ -92,7 +92,7 @@ def draw_prompt_image(config: dict, layout: dict):
                      "注视目标闪烁块以发出指令 · 按 空格 开始 · 按 ESC 退出",
                      tip_font, (170, 170, 170))
 
-    # 中部：按真实布局合成 8 块静态帧（env=0.65 中等亮度），整体等比缩放后居中
+    # 中部：按真实布局合成各块静态帧（env=0.65 中等亮度），整体等比缩放后居中
     mini = Image.new("RGB", (win_w, win_h), (8, 8, 8))
     for i, cmd in enumerate(config["commands"]):
         x, y = layout["positions"][i]

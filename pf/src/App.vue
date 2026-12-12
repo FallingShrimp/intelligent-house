@@ -5,7 +5,6 @@
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DevicePanel from './components/DevicePanel.vue'
-import EmergencyBanner from './components/EmergencyBanner.vue'
 import MockCommandPanel from './components/MockCommandPanel.vue'
 import StatusBar from './components/StatusBar.vue'
 import { useDevicesStore, DEVICE_ORDER } from './stores/devices'
@@ -69,11 +68,10 @@ onBeforeUnmount(() => {
 <template>
   <div class="app-root">
     <div ref="host" class="canvas-host"></div>
-    <EmergencyBanner />
     <MockCommandPanel />
     <DevicePanel />
     <StatusBar />
-    <div v-if="viewMode === 'fixed'" class="hint">拖拽旋转视角 · <b>左键点击</b>门 / 电视 / 空调 / 水杯交互 · 按 <b>V</b> 进入第一人称漫游</div>
+    <div v-if="viewMode === 'fixed'" class="hint">拖拽旋转视角 · <b>左键点击</b>门 / 水杯交互 · 按 <b>V</b> 进入第一人称漫游</div>
     <div v-else-if="!flying" class="hint">点击画面锁定鼠标 · <b>WASD</b> 移动 · <b>双击 W</b> 疾跑 · <b>空格</b>跳 · <b>双击空格</b>起飞 · <b>左键</b>交互 · <b>ESC</b> 释放鼠标 · 按 <b>V</b> 返回固定视角</div>
     <div v-else class="hint">飞行模式 · <b>WASD</b> 移动 · <b>空格</b>上升 · <b>Ctrl</b> 下降 · <b>双击空格</b>降落 · 按 <b>V</b> 返回固定视角</div>
     <Transition name="toast">

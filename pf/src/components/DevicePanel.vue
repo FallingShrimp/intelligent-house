@@ -42,51 +42,16 @@ function describe(state: DeviceState): Chip[] {
         { label: '开度', value: `${state.position}%` },
         { label: '状态', value: state.position >= 100 ? '全开' : state.position <= 0 ? '全合' : '开合中' },
       ]
-    case 'ac':
-      return [
-        { label: '电源', value: state.on ? '开' : '关' },
-        { label: '设定', value: `${state.target_temp}℃` },
-        { label: '扫风', value: state.fan_swing ? '开' : '关' },
-      ]
-    case 'tv':
-      return [
-        { label: '电源', value: state.on ? '开' : '关' },
-        { label: '音量', value: `${state.volume}` },
-      ]
-    case 'door_lock':
-      return [{ label: '锁态', value: state.locked ? '已上锁' : '已解锁' }]
-    case 'emergency':
-      return [
-        { label: '状态', value: state.active ? '⚠ 已触发' : '正常' },
-        ...(state.triggered_at
-          ? [{ label: '时刻', value: new Date(state.triggered_at).toLocaleTimeString() }]
-          : []),
-      ]
+    case 'door':
+      return [{ label: '门态', value: state.open ? '已打开' : '已关闭' }]
   }
 }
 
 /** 每设备的手动控制动作（语义与 device_command 一致，docs 7.5） */
 const CONTROL_ACTIONS: Record<DeviceId, Array<{ action: Action; label: string }>> = {
-  living_room_light: [
-    { action: 'toggle', label: '开/关' },
-    { action: 'brightness_cycle', label: '亮度循环' },
-  ],
-  bedroom_light: [
-    { action: 'toggle', label: '开/关' },
-    { action: 'brightness_cycle', label: '亮度循环' },
-  ],
-  living_room_curtain: [{ action: 'toggle', label: '开/合' }],
-  air_conditioner: [
-    { action: 'toggle', label: '开/关' },
-    { action: 'temp_up', label: '温度+' },
-    { action: 'temp_down', label: '温度−' },
-  ],
-  tv: [{ action: 'toggle', label: '开/关' }],
-  door_lock: [{ action: 'toggle', label: '上锁/解锁' }],
-  emergency: [
-    { action: 'emergency', label: '触发' },
-    { action: 'emergency_reset', label: '解除' },
-  ],
+  front_door: [{ action: 'toggle', label: '开门/关门' }],
+  main_light: [{ action: 'toggle', label: '开/关' }],
+  curtain: [{ action: 'toggle', label: '开/合' }],
 }
 
 const rows = computed<Row[]>(() =>
@@ -100,7 +65,7 @@ const rows = computed<Row[]>(() =>
       present: state !== undefined,
       chips: state ? describe(state) : [],
       source: entry?.source ?? null,
-      alert: id === 'emergency' && store.emergencyActive,
+      alert: false,
     }
   }),
 )

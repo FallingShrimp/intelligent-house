@@ -11,7 +11,6 @@ import {
 	isType,
 	type Action,
 	type AdminRestartingPayload,
-	type CommandParams,
 	type DeviceId,
 	type StateRequestPayload,
 	type ToPf,
@@ -80,9 +79,8 @@ export class PbClient {
 	}
 
 	/** 发送 ui_command（手动控制 / 演示降级，docs 7.5） */
-	sendUiCommand(deviceId: DeviceId, action: Action, params?: CommandParams) {
+	sendUiCommand(deviceId: DeviceId, action: Action) {
 		const payload: UiCommandPayload = { device_id: deviceId, action }
-		if (params) payload.params = params
 		this.send('ui_command', payload)
 	}
 

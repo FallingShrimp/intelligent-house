@@ -8,7 +8,7 @@
  *   设备状态变更以 origin 标记洪泛同步（去重防环），welcome 快照 tie-break 收敛
  * - 消息路由：对等体上行 hello/state_request/heartbeat/decode_status/device_command/peer_state_update；
  *   PF 上行 hello/state_request/ui_command
- * - 设备状态机：7 台设备、8 条 SSVEP 指令（CMD_01–CMD_08），PB 为状态唯一事实源
+ * - 设备状态机：3 台设备（大门/主灯/窗帘）、3 条 SSVEP 指令（CMD_01–CMD_03），PB 为状态唯一事实源
  * - 下行：welcome（client_id + 全量快照 + pb_id）、command_ack（仅指令发送方）、
  *   device_state_update（广播给 scb/pf 标签连接）、peer_state_update（pb 标签间洪泛）、
  *   state_snapshot、error（7.9 错误码表）
@@ -292,7 +292,7 @@ function handleDeviceCommand(conn: Conn, seq: number, data: DeviceCommandPayload
 		return
 	}
 	// 5) 状态机迁移（docs.md 7.4 指令 → 状态迁移映射）
-	const result = applyAction(devices.get(data.device_id)!, mapped.action, data.params?.step ?? 1)
+	const result = applyAction(devices.get(data.device_id)!, mapped.action)
 	if (!result.ok) {
 		sendMessage(conn, 'command_ack', {
 			ack_seq: seq,
@@ -336,7 +336,7 @@ function handleUiCommand(conn: Conn, seq: number, data: UiCommandPayload): void 
 		sendError(conn, 'INVALID_FORMAT', `未知 action: ${data.action}`, seq)
 		return
 	}
-	const result = applyAction(devices.get(data.device_id)!, data.action, data.params?.step ?? 1)
+	const result = applyAction(devices.get(data.device_id)!, data.action)
 	if (!result.ok) {
 		sendMessage(conn, 'command_ack', {
 			ack_seq: seq,

@@ -1,7 +1,7 @@
 """
 SCF 静态布局预览（无需 PsychoPy，纯 PIL 降级方案）。
 
-用途：在未安装 PsychoPy 的环境中核对刺激面板布局——8 块 2×4 网格、
+用途：在未安装 PsychoPy 的环境中核对刺激面板布局——刺激块网格、
 块位置坐标、各块频率与指令文字是否正确、有无遮挡重叠。
 
 运行步骤：
@@ -53,7 +53,7 @@ def parse_args(argv=None):
 
 
 def render_preview(config: dict):
-    """拼接整屏静态布局图：黑底 + 8 块静态帧 + 位置/频率/指令标注。"""
+    """拼接整屏静态布局图：黑底 + 各块静态帧 + 位置/频率/指令标注。"""
     from PIL import Image, ImageDraw
 
     layout = compute_layout(config)

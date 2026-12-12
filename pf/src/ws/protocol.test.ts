@@ -11,12 +11,12 @@ import {
 	COMMAND_MAP,
 	PROTOCOL_VERSION,
 	isType,
-	type AcState,
 	type CommandAckMsg,
 	type CommandId,
 	type DeviceId,
 	type DeviceState,
 	type DeviceStateUpdateMsg,
+	type DoorState,
 	type ErrorMsg,
 	type StateSnapshotMsg,
 	type ToPf,
@@ -29,12 +29,10 @@ function makeEnvelope(type: ToPf['type'], payload: unknown): ToPf {
 	return { v: PROTOCOL_VERSION, type, seq: 1, ts: 1760000000000, payload } as ToPf
 }
 
-const acState: AcState = {
-	device_type: 'ac',
-	device_id: 'air_conditioner',
-	on: true,
-	target_temp: 27,
-	fan_swing: false,
+const doorState: DoorState = {
+	device_type: 'door',
+	device_id: 'front_door',
+	open: false,
 }
 
 const updateMsg: DeviceStateUpdateMsg = {
@@ -44,10 +42,10 @@ const updateMsg: DeviceStateUpdateMsg = {
 	ts: 1760000000001,
 	payload: {
 		update_id: 87,
-		device_id: 'air_conditioner',
-		state: acState,
+		device_id: 'front_door',
+		state: doorState,
 		source: 'scb',
-		trigger: { cmd_id: 'CMD_03', cmd_seq: 1 },
+		trigger: { cmd_id: 'CMD_01', cmd_seq: 1 },
 	},
 }
 
@@ -59,9 +57,9 @@ export function checkIsTypeNarrowing(msg: ToPf): string {
 		const deviceId: DeviceId = msg.payload.device_id
 		const state: DeviceState = msg.payload.state
 		const updateId: number = msg.payload.update_id
-		if (state.device_type === 'ac') {
-			const temp: number = state.target_temp // 判别联合二次收窄
-			return `update#${updateId} ${deviceId} @${temp}℃`
+		if (state.device_type === 'door') {
+			const open: boolean = state.open // 判别联合二次收窄
+			return `update#${updateId} ${deviceId} ${open ? 'open' : 'closed'}`
 		}
 	}
 	// 收窄到 WelcomeMsg
@@ -121,14 +119,9 @@ export function checkSwitchNarrowing(msg: ToPf): number {
 
 export function checkCommandMap(): boolean {
 	const expected: Record<CommandId, { device_id: DeviceId; action: string }> = {
-		CMD_01: { device_id: 'living_room_light', action: 'toggle' },
-		CMD_02: { device_id: 'living_room_curtain', action: 'toggle' },
-		CMD_03: { device_id: 'air_conditioner', action: 'temp_up' },
-		CMD_04: { device_id: 'air_conditioner', action: 'temp_down' },
-		CMD_05: { device_id: 'tv', action: 'toggle' },
-		CMD_06: { device_id: 'emergency', action: 'emergency' },
-		CMD_07: { device_id: 'bedroom_light', action: 'brightness_cycle' },
-		CMD_08: { device_id: 'door_lock', action: 'toggle' },
+		CMD_01: { device_id: 'front_door', action: 'toggle' },
+		CMD_02: { device_id: 'main_light', action: 'toggle' },
+		CMD_03: { device_id: 'curtain', action: 'toggle' },
 	}
 	return (Object.keys(expected) as CommandId[]).every((cmd) => {
 		const mapped = COMMAND_MAP[cmd]
@@ -141,7 +134,7 @@ export function checkCommandMap(): boolean {
 const widened: ToPf = updateMsg
 console.assert(isType(widened, 'device_state_update'), 'isType 应收窄 device_state_update')
 console.assert(checkSwitchNarrowing(widened) === 87, 'switch 收窄后应读到 update_id=87')
-console.assert(checkIsTypeNarrowing(widened) === 'update#87 air_conditioner @27℃', 'isType 收窄链路输出应一致')
+console.assert(checkIsTypeNarrowing(widened) === 'update#87 front_door closed', 'isType 收窄链路输出应一致')
 console.assert(checkIsTypeNarrowing(makeEnvelope('state_snapshot', { update_id: 9, server_ts: 0, devices: [] })) === 'snapshot#9 empty', '快照分支')
 console.assert(checkCommandMap(), 'COMMAND_MAP 应与 7.4 指令迁移表一致')
 console.log('[protocol.test] 全部协议收窄与 COMMAND_MAP 断言通过 ✓')

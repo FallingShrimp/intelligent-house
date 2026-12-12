@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 模拟指令面板（右上角）：单选 CMD_01~CMD_08 + 发送按钮，
+ * 模拟指令面板（右上角）：单选 CMD_01~CMD_03 + 发送按钮，
  * 用于无 ND8 硬件时手动模拟 SCB 解码输出（替代已删除的 mock 采集轮换）。
  * 发送走 ui_command 通道，PB 状态机按相同迁移表处理，与真实指令效果一致。
  */
@@ -9,14 +9,9 @@ import { COMMAND_MAP, type CommandId } from '../protocol/messages'
 import { pbClient } from '../ws/client'
 
 const LABELS: Record<CommandId, string> = {
-  CMD_01: '主灯开关',
-  CMD_02: '窗帘开合',
-  CMD_03: '空调升温',
-  CMD_04: '空调降温',
-  CMD_05: '电视开关',
-  CMD_06: '紧急呼叫',
-  CMD_07: '卧室灯亮度',
-  CMD_08: '门锁开关',
+  CMD_01: '大门开关',
+  CMD_02: '主灯开关',
+  CMD_03: '窗帘开合',
 }
 const IDS = Object.keys(LABELS) as CommandId[]
 

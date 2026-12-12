@@ -18,37 +18,19 @@ export type Role = 'scb' | 'pf' | 'pb'
 export type DeviceType =
 	| 'light'
 	| 'curtain'
-	| 'ac'
-	| 'tv'
-	| 'door_lock'
-	| 'emergency'
+	| 'door'
 
 export type DeviceId =
-	| 'living_room_light'
-	| 'bedroom_light'
-	| 'living_room_curtain'
-	| 'air_conditioner'
-	| 'tv'
-	| 'door_lock'
-	| 'emergency'
+	| 'front_door'
+	| 'main_light'
+	| 'curtain'
 
 export type CommandId =
 	| 'CMD_01'
 	| 'CMD_02'
 	| 'CMD_03'
-	| 'CMD_04'
-	| 'CMD_05'
-	| 'CMD_06'
-	| 'CMD_07'
-	| 'CMD_08'
 
-export type Action =
-	| 'toggle'
-	| 'temp_up'
-	| 'temp_down'
-	| 'brightness_cycle'
-	| 'emergency'
-	| 'emergency_reset'
+export type Action = 'toggle'
 
 export type ErrorCode =
 	| 'OK'
@@ -61,29 +43,20 @@ export type ErrorCode =
 	| 'INTERNAL'
 
 /** 全部合法 Action（用于 ui_command 的 action 值校验） */
-export const ACTIONS = [
-	'toggle',
-	'temp_up',
-	'temp_down',
-	'brightness_cycle',
-	'emergency',
-	'emergency_reset',
-] as const
+export const ACTIONS = ['toggle'] as const
 
 export function isAction(x: string): x is Action {
 	return (ACTIONS as readonly string[]).includes(x)
 }
 
-/** CMD_xx → (device_id, action) 映射，PB 状态机据此路由（对应 docs.md 7.4 迁移表 / 7.7 COMMAND_MAP） */
+/**
+ * CMD_xx → (device_id, action) 映射，PB 状态机据此路由（对应 docs.md 7.4 迁移表 / 7.7 COMMAND_MAP）。
+ * 3 类指令对应 pb_hw/esp32 三台设备：servo 大门 / led 主灯 / stepper 窗帘。
+ */
 export const COMMAND_MAP: Record<CommandId, { device_id: DeviceId; action: Action }> = {
-	CMD_01: { device_id: 'living_room_light', action: 'toggle' },
-	CMD_02: { device_id: 'living_room_curtain', action: 'toggle' },
-	CMD_03: { device_id: 'air_conditioner', action: 'temp_up' },
-	CMD_04: { device_id: 'air_conditioner', action: 'temp_down' },
-	CMD_05: { device_id: 'tv', action: 'toggle' },
-	CMD_06: { device_id: 'emergency', action: 'emergency' },
-	CMD_07: { device_id: 'bedroom_light', action: 'brightness_cycle' },
-	CMD_08: { device_id: 'door_lock', action: 'toggle' },
+	CMD_01: { device_id: 'front_door', action: 'toggle' },
+	CMD_02: { device_id: 'main_light', action: 'toggle' },
+	CMD_03: { device_id: 'curtain', action: 'toggle' },
 }
 
 // ---------- 2. 设备状态（PB 为唯一事实源） ----------
@@ -102,51 +75,18 @@ export interface CurtainState {
 	position: number // 0–100，0=全合 100=全开
 }
 
-export interface AcState {
-	device_type: 'ac'
+export interface DoorState {
+	device_type: 'door'
 	device_id: DeviceId
-	on: boolean
-	target_temp: number // 16–30 ℃
-	fan_swing: boolean
-}
-
-export interface TvState {
-	device_type: 'tv'
-	device_id: DeviceId
-	on: boolean
-	volume: number // 0–100
-}
-
-export interface DoorLockState {
-	device_type: 'door_lock'
-	device_id: DeviceId
-	locked: boolean
-}
-
-export interface EmergencyState {
-	device_type: 'emergency'
-	device_id: DeviceId
-	active: boolean
-	triggered_at: number | null // epoch ms
+	open: boolean
 }
 
 export type DeviceState =
 	| LightState
 	| CurtainState
-	| AcState
-	| TvState
-	| DoorLockState
-	| EmergencyState
+	| DoorState
 
 // ---------- 3. Payload zod schema（对齐 7.6 Pydantic 模型） ----------
-
-/** 空调温度步长，默认 1 ℃ */
-export const CommandParamsSchema = z
-	.object({
-		step: z.number().int().min(1).max(5),
-	})
-	.strict()
-export type CommandParams = z.infer<typeof CommandParamsSchema>
 
 /** 解码证据（PB 仅记录日志，不参与路由） */
 export const EvidenceSchema = z
@@ -196,7 +136,6 @@ export const DeviceCommandPayloadSchema = z
 		cmd_id: z.string(),
 		device_id: z.string(),
 		action: z.string(),
-		params: CommandParamsSchema.optional(),
 		confidence: z.number().min(0).max(1),
 		evidence: EvidenceSchema.nullish(),
 	})
@@ -211,7 +150,6 @@ export const UiCommandPayloadSchema = z
 	.object({
 		device_id: z.string(),
 		action: z.string(),
-		params: CommandParamsSchema.optional(),
 	})
 	.strict()
 export type UiCommandPayload = z.infer<typeof UiCommandPayloadSchema>

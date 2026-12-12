@@ -15,28 +15,17 @@ export const PROTOCOL_VERSION = 1;
 export type Role = 'scb' | 'pf';
 
 export type DeviceType =
-  | 'light' | 'curtain' | 'ac' | 'tv' | 'door_lock' | 'emergency';
+  | 'light' | 'curtain' | 'door';
 
 export type DeviceId =
-  | 'living_room_light'
-  | 'bedroom_light'
-  | 'living_room_curtain'
-  | 'air_conditioner'
-  | 'tv'
-  | 'door_lock'
-  | 'emergency';
+  | 'front_door'
+  | 'main_light'
+  | 'curtain';
 
 export type CommandId =
-  | 'CMD_01' | 'CMD_02' | 'CMD_03' | 'CMD_04'
-  | 'CMD_05' | 'CMD_06' | 'CMD_07' | 'CMD_08';
+  | 'CMD_01' | 'CMD_02' | 'CMD_03';
 
-export type Action =
-  | 'toggle'
-  | 'temp_up'
-  | 'temp_down'
-  | 'brightness_cycle'
-  | 'emergency'
-  | 'emergency_reset';
+export type Action = 'toggle';
 
 export type ErrorCode =
   | 'OK'
@@ -50,14 +39,9 @@ export type ErrorCode =
 
 /** CMD_xx → (device_id, action) 映射，PB 状态机据此路由（对应 7.4 迁移表） */
 export const COMMAND_MAP: Record<CommandId, { device_id: DeviceId; action: Action }> = {
-  CMD_01: { device_id: 'living_room_light', action: 'toggle' },
-  CMD_02: { device_id: 'living_room_curtain', action: 'toggle' },
-  CMD_03: { device_id: 'air_conditioner', action: 'temp_up' },
-  CMD_04: { device_id: 'air_conditioner', action: 'temp_down' },
-  CMD_05: { device_id: 'tv', action: 'toggle' },
-  CMD_06: { device_id: 'emergency', action: 'emergency' },
-  CMD_07: { device_id: 'bedroom_light', action: 'brightness_cycle' },
-  CMD_08: { device_id: 'door_lock', action: 'toggle' },
+  CMD_01: { device_id: 'front_door', action: 'toggle' },
+  CMD_02: { device_id: 'main_light', action: 'toggle' },
+  CMD_03: { device_id: 'curtain', action: 'toggle' },
 };
 
 // ---------- 2. 设备状态 ----------
@@ -76,41 +60,16 @@ export interface CurtainState {
   position: number;     // 0–100，0=全合 100=全开
 }
 
-export interface AcState {
-  device_type: 'ac';
+export interface DoorState {
+  device_type: 'door';
   device_id: DeviceId;
-  on: boolean;
-  target_temp: number;  // 16–30 ℃
-  fan_swing: boolean;
-}
-
-export interface TvState {
-  device_type: 'tv';
-  device_id: DeviceId;
-  on: boolean;
-  volume: number;       // 0–100
-}
-
-export interface DoorLockState {
-  device_type: 'door_lock';
-  device_id: DeviceId;
-  locked: boolean;
-}
-
-export interface EmergencyState {
-  device_type: 'emergency';
-  device_id: DeviceId;
-  active: boolean;
-  triggered_at: number | null;  // epoch ms
+  open: boolean;
 }
 
 export type DeviceState =
   | LightState
   | CurtainState
-  | AcState
-  | TvState
-  | DoorLockState
-  | EmergencyState;
+  | DoorState;
 
 // ---------- 3. Payload ----------
 
@@ -144,10 +103,6 @@ export interface DecodeStatusPayload {
   threshold: number;      // 0–1
 }
 
-export interface CommandParams {
-  step?: number;          // 空调温度步长，默认 1
-}
-
 export interface Evidence {
   freq_hz: number;
   window_ms: number;
@@ -158,7 +113,6 @@ export interface DeviceCommandPayload {
   cmd_id: CommandId;
   device_id: DeviceId;
   action: Action;
-  params?: CommandParams;
   confidence: number;     // 0–1
   evidence?: Evidence;
 }
@@ -170,7 +124,6 @@ export interface StateRequestPayload {
 export interface UiCommandPayload {
   device_id: DeviceId;
   action: Action;
-  params?: CommandParams;
 }
 
 export interface TriggerInfo {

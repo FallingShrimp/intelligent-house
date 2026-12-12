@@ -9,12 +9,12 @@ SCF SSVEP 刺激呈现主程序（PsychoPy 全屏，借鉴 NDDrone-SDK Simulatio
 
 呈现方式：
   · 全屏黑底 Window：waitBlanking=True 垂直同步锁定刷新率、units='pix'
-  · 加载 scf/frames 下全部预渲染帧为 ImageStim，按 2×4 网格排布
+  · 加载 scf/frames 下全部预渲染帧为 ImageStim，按配置网格排布
     （块尺寸与位置按实际窗口分辨率自适应缩放）
   · 分轮次呈现：提示帧 prompt.png 下按 空格 开始本轮闪烁，持续
     stimulus_duration_s 秒后自动停止闪烁（供 SCB 分析注视目标并下发指令），
     再按 空格 开始下一轮；运行中按 ESC 退出
-  · 逐帧播放：每帧 draw 全部 8 个块对应帧图 + flip；帧序按周期
+  · 逐帧播放：每帧 draw 全部刺激块对应帧图 + flip；帧序按周期
     （frames_per_cycle 帧）循环；帧计时由帧计数驱动，依赖垂直同步
     保证刺激频率准确
 
@@ -91,7 +91,7 @@ def load_block_stims(win, config: dict, layout: dict, frames_dir: str):
     """
     加载全部预渲染帧为 ImageStim。
 
-    返回 frame_stims：frame_stims[n] 为第 n 帧的 8 个块 ImageStim 列表
+    返回 frame_stims：frame_stims[n] 为第 n 帧的各刺激块 ImageStim 列表
     （顺序与 config["commands"] 一致），运行时逐帧 draw 全部块后 flip。
     """
     from psychopy import visual

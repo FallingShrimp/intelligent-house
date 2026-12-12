@@ -1,5 +1,5 @@
 """
-SCF 公共工具模块：配置加载、2×4 网格布局计算、正弦亮度包络与中文字体加载。
+SCF 公共工具模块：配置加载、网格布局计算、正弦亮度包络与中文字体加载。
 
 被 gen_frames.py / stimulus.py / preview.py 三个入口共用。
 路径约定：所有默认路径均以 scf/ 包目录为基准解析（不依赖当前工作目录），
@@ -47,11 +47,11 @@ def load_config(path: str | None = None) -> dict:
 
 def compute_layout(config: dict, window_size: tuple[int, int] | None = None) -> dict:
     """
-    按 2×4 网格计算 8 个刺激块在整屏中的像素布局（块尺寸自适应窗口）。
+    按配置网格计算各刺激块在整屏中的像素布局（块尺寸自适应窗口）。
 
     返回 dict：
       block_w / block_h : 单个块图像像素尺寸
-      positions         : 8 个块的左上角像素坐标 [(x, y), ...]，行优先，
+      positions         : 各块的左上角像素坐标 [(x, y), ...]，行优先，
                           顺序与 config["commands"] 一一对应
     """
     if window_size is None:

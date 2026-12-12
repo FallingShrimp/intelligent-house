@@ -1,4 +1,5 @@
-import utime
+import time
+
 from machine import Pin
 
 HALF_STEP_SEQUENCE = [
@@ -42,7 +43,7 @@ class Stepper:
         for _ in range(abs(steps)):
             self.stepIndex = (self.stepIndex + direction) % n
             self.writeSequence(self.stepIndex)
-            utime.sleep_ms(delaying)
+            time.sleep_ms(delaying)
 
     def rotate(self, angle, delaying=2):
         self.step(int(self.stepsPerRev * angle / 360), delaying)

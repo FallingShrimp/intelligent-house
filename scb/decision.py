@@ -13,21 +13,17 @@ from typing import Optional
 
 from scb.protocol import Action, CommandId, DeviceId
 
-# 指令 → 设备/动作映射（docs 7.2 / 7.4，PB 状态机执行对应迁移）
+# 指令 → 设备/动作映射（docs 7.2 / 7.4，PB 状态机执行对应迁移；
+# 对应 pb_hw/esp32 三台设备：servo 大门 / led 主灯 / stepper 窗帘）
 CMD_ACTIONS: dict[str, tuple[DeviceId, Action]] = {
-    "CMD_01": (DeviceId.LIVING_ROOM_LIGHT, Action.TOGGLE),
-    "CMD_02": (DeviceId.LIVING_ROOM_CURTAIN, Action.TOGGLE),
-    "CMD_03": (DeviceId.AIR_CONDITIONER, Action.TEMP_UP),
-    "CMD_04": (DeviceId.AIR_CONDITIONER, Action.TEMP_DOWN),
-    "CMD_05": (DeviceId.TV, Action.TOGGLE),
-    "CMD_06": (DeviceId.EMERGENCY, Action.EMERGENCY),
-    "CMD_07": (DeviceId.BEDROOM_LIGHT, Action.BRIGHTNESS_CYCLE),
-    "CMD_08": (DeviceId.DOOR_LOCK, Action.TOGGLE),
+    "CMD_01": (DeviceId.FRONT_DOOR, Action.TOGGLE),
+    "CMD_02": (DeviceId.MAIN_LIGHT, Action.TOGGLE),
+    "CMD_03": (DeviceId.CURTAIN, Action.TOGGLE),
 }
 
 
 def cmd_id_of(class_idx: int) -> CommandId:
-    """FBCCA 类别索引 → 指令编码（0 → CMD_01 … 7 → CMD_08）"""
+    """FBCCA 类别索引 → 指令编码（0 → CMD_01 … 2 → CMD_03）"""
     return CommandId[f"CMD_{class_idx + 1:02d}"]
 
 

@@ -36,41 +36,24 @@ class Role(str, Enum):
 class DeviceType(str, Enum):
     LIGHT = "light"
     CURTAIN = "curtain"
-    AC = "ac"
-    TV = "tv"
-    DOOR_LOCK = "door_lock"
-    EMERGENCY = "emergency"
+    DOOR = "door"
 
 
 class DeviceId(str, Enum):
-    LIVING_ROOM_LIGHT = "living_room_light"      # 客厅主灯
-    BEDROOM_LIGHT = "bedroom_light"              # 卧室灯
-    LIVING_ROOM_CURTAIN = "living_room_curtain"  # 客厅窗帘
-    AIR_CONDITIONER = "air_conditioner"          # 空调
-    TV = "tv"                                    # 电视
-    DOOR_LOCK = "door_lock"                      # 门锁
-    EMERGENCY = "emergency"                      # 全屋紧急呼叫
+    FRONT_DOOR = "front_door"                    # 大门（esp32 servo）
+    MAIN_LIGHT = "main_light"                    # 主灯（esp32 led）
+    CURTAIN = "curtain"                          # 窗帘（esp32 stepper）
 
 
 class CommandId(str, Enum):
-    """SSVEP 解码输出的 8 个固定指令（对应 7.2 指令集）"""
-    CMD_01 = "CMD_01"
-    CMD_02 = "CMD_02"
-    CMD_03 = "CMD_03"
-    CMD_04 = "CMD_04"
-    CMD_05 = "CMD_05"
-    CMD_06 = "CMD_06"
-    CMD_07 = "CMD_07"
-    CMD_08 = "CMD_08"
+    """SSVEP 解码输出的 3 个固定指令（对应 7.2 指令集）"""
+    CMD_01 = "CMD_01"  # 大门 开/关 @ 9.0Hz
+    CMD_02 = "CMD_02"  # 主灯 开/关 @ 12.0Hz
+    CMD_03 = "CMD_03"  # 窗帘 开/合 @ 15.0Hz
 
 
 class Action(str, Enum):
-    TOGGLE = "toggle"                      # 开关 / 开合 / 锁舌切换
-    TEMP_UP = "temp_up"                    # 空调温度 +step ℃
-    TEMP_DOWN = "temp_down"                # 空调温度 -step ℃
-    BRIGHTNESS_CYCLE = "brightness_cycle"  # 灯光亮度档位循环
-    EMERGENCY = "emergency"                # 触发紧急呼叫
-    EMERGENCY_RESET = "emergency_reset"    # 解除紧急呼叫（仅手动 / 调试）
+    TOGGLE = "toggle"                      # 开关 / 开合切换
 
 
 class ErrorCode(str, Enum):
@@ -100,36 +83,14 @@ class CurtainState(StrictModel):
     position: int = Field(ge=0, le=100)  # % 0=全合 100=全开
 
 
-class AcState(StrictModel):
-    device_type: Literal[DeviceType.AC]
+class DoorState(StrictModel):
+    device_type: Literal[DeviceType.DOOR]
     device_id: DeviceId
-    on: bool
-    target_temp: int = Field(ge=16, le=30)  # ℃
-    fan_swing: bool = False                 # 风口摆动
-
-
-class TvState(StrictModel):
-    device_type: Literal[DeviceType.TV]
-    device_id: DeviceId
-    on: bool
-    volume: int = Field(ge=0, le=100)
-
-
-class DoorLockState(StrictModel):
-    device_type: Literal[DeviceType.DOOR_LOCK]
-    device_id: DeviceId
-    locked: bool
-
-
-class EmergencyState(StrictModel):
-    device_type: Literal[DeviceType.EMERGENCY]
-    device_id: DeviceId
-    active: bool
-    triggered_at: Optional[int] = None  # 触发时刻 epoch ms
+    open: bool
 
 
 DeviceState = Annotated[
-    Union[LightState, CurtainState, AcState, TvState, DoorLockState, EmergencyState],
+    Union[LightState, CurtainState, DoorState],
     Field(discriminator="device_type"),
 ]
 
@@ -157,10 +118,6 @@ class DecodeStatusPayload(StrictModel):
     threshold: float = Field(ge=0, le=1)
 
 
-class CommandParams(StrictModel):
-    step: int = Field(default=1, ge=1, le=5)  # 空调温度步长 ℃
-
-
 class Evidence(StrictModel):
     """解码证据（PB 仅记录日志，不参与路由）"""
     freq_hz: float      # FBCCA 识别出的刺激频率
@@ -173,7 +130,6 @@ class DeviceCommandPayload(StrictModel):
     cmd_id: CommandId
     device_id: DeviceId
     action: Action
-    params: CommandParams = Field(default_factory=CommandParams)
     confidence: float = Field(ge=0, le=1)  # 相关系数 ρ
     evidence: Optional[Evidence] = None
 
@@ -187,7 +143,6 @@ class UiCommandPayload(StrictModel):
     """PF 手动控制（调试 / 无 BCI 演示降级），语义与 device_command 一致"""
     device_id: DeviceId
     action: Action
-    params: CommandParams = Field(default_factory=CommandParams)
 
 
 class TriggerInfo(StrictModel):

@@ -8,37 +8,25 @@
 import { defineStore } from 'pinia'
 import type { DeviceId, DeviceState } from '../protocol/messages'
 
-/** 面板展示顺序（与 docs 7.4 设备注册表一致） */
+/** 面板展示顺序（与 docs 7.4 设备注册表一致，对应 pb_hw/esp32 三台设备） */
 export const DEVICE_ORDER: DeviceId[] = [
-  'living_room_light',
-  'bedroom_light',
-  'living_room_curtain',
-  'air_conditioner',
-  'tv',
-  'door_lock',
-  'emergency',
+  'front_door',
+  'main_light',
+  'curtain',
 ]
 
 /** 设备中文名 */
 export const DEVICE_LABELS: Record<DeviceId, string> = {
-  living_room_light: '客厅主灯',
-  bedroom_light: '卧室灯',
-  living_room_curtain: '客厅窗帘',
-  air_conditioner: '空调',
-  tv: '电视',
-  door_lock: '门锁',
-  emergency: '紧急呼叫',
+  front_door: '大门',
+  main_light: '主灯',
+  curtain: '窗帘',
 }
 
 /** 设备图标（面板展示用） */
 export const DEVICE_ICONS: Record<DeviceId, string> = {
-  living_room_light: '💡',
-  bedroom_light: '💡',
-  living_room_curtain: '🪟',
-  air_conditioner: '❄️',
-  tv: '📺',
-  door_lock: '🚪',
-  emergency: '🚨',
+  front_door: '🚪',
+  main_light: '💡',
+  curtain: '🪟',
 }
 
 /** 状态来源标记（对应 device_state_update.source） */
@@ -73,11 +61,6 @@ export const useDevicesStore = defineStore('devices', {
         if (entry) list.push(entry.state)
       }
       return list
-    },
-    /** 紧急呼叫是否处于触发状态 */
-    emergencyActive(state): boolean {
-      const entry = state.devices.get('emergency')
-      return entry?.state.device_type === 'emergency' ? entry.state.active : false
     },
   },
 

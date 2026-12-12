@@ -13,8 +13,28 @@ from collections import deque
 from pathlib import Path
 
 import numpy as np
+from scipy.signal import iirnotch, sosfiltfilt, tf2sos
 
 from scb.config import SDK_SRC_PATH
+
+MAINS_FREQ_HZ = 50.0
+MAINS_NOTCH_Q = 30.0
+MAINS_HARMONICS_HZ = (50.0, 100.0)
+
+
+def notch_mains(epoch: np.ndarray, srate: int) -> np.ndarray:
+    """滤除工频 50Hz 及其 100Hz 谐波（零相位 sosfiltfilt，逐陷波器级联）。
+
+    FBCCA 三个子带通带均延伸至 90Hz，50Hz 落在全部子带通带内，必须在进入
+    解码器前滤除；100Hz 谐波仅靠 FBCCA 阻带边缘衰减，且 BLE 均值降采样无
+    抗混叠级，同样显式陷波。
+    """
+    for freq in MAINS_HARMONICS_HZ:
+        if freq >= srate / 2:
+            continue
+        b, a = iirnotch(freq, MAINS_NOTCH_Q, srate)
+        epoch = sosfiltfilt(tf2sos(b, a), epoch, axis=-1)
+    return epoch
 
 
 def ensure_sdk_path() -> None:
@@ -65,7 +85,8 @@ class Nd8Acquisition(BaseAcquisition):
         """按窗口起始时间戳（ms）读取 length_s 秒数据，返回 CAR 后的 (通道 × 采样点)。
 
         与 NDThread.readFixedData 等价，但在数据未就绪时 sleep 重试（避免 SDK 内
-        while 死循环烧满 CPU）；preprocess 含 1000Hz→250Hz 重采样与 50Hz 陷波。
+        while 死循环烧满 CPU）；preprocess 含 1000Hz→250Hz 重采样与 50Hz 陷波，
+        出口再叠加 50/100Hz 谐波陷波（SDK 未滤谐波）。
         """
         nd = self._nd
         # 与 readFixedData 一致：downRatio = 重采样后的目标点数
@@ -78,7 +99,8 @@ class Nd8Acquisition(BaseAcquisition):
             time.sleep(0.05)  # 缓存不足，等待采集线程入库
         data = nd.preprocess(data)
         # 共平均参考 CAR：各通道减去所有通道的瞬时均值
-        return data - data.mean(axis=0, keepdims=True)
+        data = data - data.mean(axis=0, keepdims=True)
+        return notch_mains(data, self.srate)
 
     @property
     def connected(self) -> bool:
@@ -116,6 +138,8 @@ class BleAcquisition(BaseAcquisition):
         MI_8CH → BLE Notify → EegBleStreamParser（V 单位）
           → reorder_channels → ×1e6 转 µV → 均值降采样（1000Hz → srate）
           → pc_time 时间戳环形缓存
+        → read_epoch 出口 50/100Hz 工频陷波（EEG-Provider 的陷波仅在显示与
+          注意力解调路径，原始推流无滤波，必须在此补齐）+ CAR
     read_epoch(start_ms, length_s) 按时间戳切窗，等待窗口数据积累后返回 CAR 结果。
     """
 
@@ -202,7 +226,8 @@ class BleAcquisition(BaseAcquisition):
             break
         epoch = np.stack(data[:need], axis=0).T
         # 共平均参考 CAR：各通道减去所有通道的瞬时均值
-        return epoch - epoch.mean(axis=0, keepdims=True)
+        epoch = epoch - epoch.mean(axis=0, keepdims=True)
+        return notch_mains(epoch, self.srate)
 
     @property
     def connected(self) -> bool:

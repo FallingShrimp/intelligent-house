@@ -1,4 +1,5 @@
-import utime
+import time
+
 from machine import PWM, Pin
 
 DUTY_MIN = 26
@@ -15,15 +16,15 @@ class Servo:
         duty = int(DUTY_MIN + (angle / 180) * (DUTY_MAX - DUTY_MIN))
         self.pwm.duty(duty)
         self.currentAngle = angle
-        utime.sleep_ms(15)
+        time.sleep_ms(15)
 
     def sweep(self, start=0, end=180, step=2, delaying=20):
         for a in range(start, end + 1, step):
             self.goto(a)
-            utime.sleep_ms(delaying)
+            time.sleep_ms(delaying)
         for a in range(end, start - 1, -step):
             self.goto(a)
-            utime.sleep_ms(delaying)
+            time.sleep_ms(delaying)
 
     def goCenter(self):
         self.goto(90)

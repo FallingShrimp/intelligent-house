@@ -30,8 +30,8 @@ class SCBConfig:
     listen_port: int | None = None              # 对端服务端端口；None = 不启用监听
     mode: str = "nd8"                           # 采集模式：nd8 | ble（MI_8CH，参考 EEG-Provider）
     frequencies: list[float] = field(
-        default_factory=lambda: [8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0]
-    )                                           # 8 类刺激频率，对应 CMD_01–CMD_08
+        default_factory=lambda: [9.0, 12.0, 15.0]
+    )                                           # 3 类刺激频率，对应 CMD_01–CMD_03（间隔 3Hz，谐波互不重叠且低于 50Hz 工频）
     threshold: float = 0.45                     # 置信度阈值 ρ
     confirm_count: int = 1                      # 连续确认试验轮数（1 = 每轮独立判决）
     cooldown_s: float = 3.0                     # 同一指令冷却时间
