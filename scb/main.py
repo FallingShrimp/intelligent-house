@@ -209,7 +209,7 @@ async def run_pipeline(cfg: SCBConfig, smoke: bool) -> int:
         # ---- smoke 收尾：等待最后一条指令的 ack ----
         await asyncio.sleep(2.0)
         device_count = len(client.snapshot.devices) if client.snapshot else -1
-        ok = (got_welcome and device_count == 7
+        ok = (got_welcome and device_count == 3
               and client.command_sent_count >= 1 and client.ack_ok_count >= 1)
         logger.info("======== SMOKE %s ========", "PASS" if ok else "FAIL")
         logger.info("welcome=%s 设备数=%d device_command=%d ack_ok=%d/%d",

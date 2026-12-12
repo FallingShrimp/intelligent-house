@@ -11,9 +11,10 @@ SCF SSVEP 刺激呈现主程序（PsychoPy 全屏，借鉴 NDDrone-SDK Simulatio
   · 全屏黑底 Window：waitBlanking=True 垂直同步锁定刷新率、units='pix'
   · 加载 scf/frames 下全部预渲染帧为 ImageStim，按配置网格排布
     （块尺寸与位置按实际窗口分辨率自适应缩放）
-  · 分轮次呈现：提示帧 prompt.png 下按 空格 开始本轮闪烁，持续
-    stimulus_duration_s 秒后自动停止闪烁（供 SCB 分析注视目标并下发指令），
-    再按 空格 开始下一轮；运行中按 ESC 退出
+  · 提示阶段呈现各块的静态帧（scf/frames/static），位置与尺寸与闪烁帧
+    完全相同，刺激块在提示时与闪烁时逐像素对齐；按 空格 开始本轮闪烁，
+    持续 stimulus_duration_s 秒后自动停止闪烁（供 SCB 分析注视目标并下发
+    指令），再按 空格 开始下一轮；运行中按 ESC 退出
   · 逐帧播放：每帧 draw 全部刺激块对应帧图 + flip；帧序按周期
     （frames_per_cycle 帧）循环；帧计时由帧计数驱动，依赖垂直同步
     保证刺激频率准确
@@ -87,6 +88,18 @@ def write_sync(path: str, config: dict, started_at_ms: int | None,
     print(f"[SCF] 同步文件已更新 -> {path}")
 
 
+def block_pos(layout: dict, index: int) -> tuple[float, float]:
+    """第 index（0 起）个刺激块在 PsychoPy 中心像素坐标系下的位置。
+
+    x 向右、y 向上、原点在屏幕中心；闪烁帧与静态提示帧共用本函数，
+    保证两阶段刺激块位置完全一致。
+    """
+    block_w, block_h = layout["block_w"], layout["block_h"]
+    win_w, win_h = layout["window_size"]
+    x0, y0 = layout["positions"][index]
+    return (x0 + block_w / 2 - win_w / 2, win_h / 2 - (y0 + block_h / 2))
+
+
 def load_block_stims(win, config: dict, layout: dict, frames_dir: str):
     """
     加载全部预渲染帧为 ImageStim。
@@ -98,7 +111,6 @@ def load_block_stims(win, config: dict, layout: dict, frames_dir: str):
 
     frame_count = int(config["frames_per_cycle"])
     block_w, block_h = layout["block_w"], layout["block_h"]
-    win_w, win_h = layout["window_size"]
 
     frame_stims = []
     for n in range(frame_count):
@@ -108,15 +120,33 @@ def load_block_stims(win, config: dict, layout: dict, frames_dir: str):
             if not os.path.exists(path):
                 raise FileNotFoundError(
                     f"缺少帧图 {path}，请先运行 python scf/gen_frames.py --count {frame_count}")
-            # PsychoPy 中心坐标系：x 向右、y 向上、原点在屏幕中心
-            x0, y0 = layout["positions"][i - 1]
-            pos = (x0 + block_w / 2 - win_w / 2, win_h / 2 - (y0 + block_h / 2))
-            stim = visual.ImageStim(win, image=path, pos=pos,
+            stim = visual.ImageStim(win, image=path, pos=block_pos(layout, i - 1),
                                     size=(block_w, block_h), units="pix",
                                     flipVert=False)
             row.append(stim)
         frame_stims.append(row)
     return frame_stims
+
+
+def load_static_stims(win, config: dict, layout: dict, frames_dir: str):
+    """
+    加载各刺激块的静态提示帧（scf/frames/static/{i:02d}.png，带块上文字），
+    位置与尺寸和闪烁帧完全一致，保证提示阶段与闪烁阶段刺激块逐像素对齐。
+    """
+    from psychopy import visual
+
+    block_w, block_h = layout["block_w"], layout["block_h"]
+
+    stims = []
+    for i, _cmd in enumerate(config["commands"], start=1):
+        path = os.path.join(frames_dir, "static", f"{i:02d}.png")
+        if not os.path.exists(path):
+            raise FileNotFoundError(
+                f"缺少静态提示帧 {path}，请先运行 python scf/gen_frames.py")
+        stims.append(visual.ImageStim(win, image=path, pos=block_pos(layout, i - 1),
+                                      size=(block_w, block_h), units="pix",
+                                      flipVert=False))
+    return stims
 
 
 def run(config: dict, frames_dir: str) -> None:
@@ -147,18 +177,11 @@ def run(config: dict, frames_dir: str) -> None:
               f"块尺寸 {layout['block_w']}x{layout['block_h']}，窗口 {layout['window_size']}")
 
         frame_stims = load_block_stims(win, config, layout, frames_dir)
+        static_stims = load_static_stims(win, config, layout, frames_dir)
 
-        # 提示帧
-        prompt_path = os.path.join(frames_dir, "prompt.png")
-        if not os.path.exists(prompt_path):
-            raise FileNotFoundError(
-                f"缺少提示帧 {prompt_path}，请先运行 python scf/gen_frames.py")
-        prompt_stim = visual.ImageStim(win, image=prompt_path, pos=(0, 0),
-                                       size=layout["window_size"], units="pix",
-                                       flipVert=False)
-
-        # 分轮次主循环：空格开始 → 闪烁 stimulus_duration_s 秒 → 自动停止 →
-        # 分析窗口（SCB 持续滚动解码）→ 空格开始下一轮；ESC 随时退出
+        # 分轮次主循环：提示阶段呈现静态帧（与闪烁同布局），空格开始 →
+        # 闪烁 stimulus_duration_s 秒 → 自动停止 → 分析窗口（SCB 持续滚动
+        # 解码）→ 空格开始下一轮；ESC 随时退出
         frame_count = int(config["frames_per_cycle"])
         stim_s = float(config.get("stimulus_duration_s", 3.0))
         total_frames = int(round(stim_s * float(config["refresh_rate"])))
@@ -166,11 +189,12 @@ def run(config: dict, frames_dir: str) -> None:
         trial_no = 0
         n_frames_played = 0
         while True:
-            prompt_stim.draw()
+            for stim in static_stims:
+                stim.draw()
             win.flip()
             keys = event.waitKeys(keyList=["space", "escape"])
             if "escape" in keys:
-                print("[SCF] 在提示帧阶段退出")
+                print("[SCF] 在提示阶段退出")
                 break
             trial_no += 1
             start_ms = int(time.time() * 1000)

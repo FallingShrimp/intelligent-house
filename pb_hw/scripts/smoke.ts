@@ -5,8 +5,7 @@
  *    hello/welcome 快照、device_command 受理与 command_ack、状态广播、
  *    3s 冷却 COOLDOWN、UNKNOWN_DEVICE 错误帧、state_request、/api/health
  * B. 真实硬件 TCP 传输层（Bun.listen 模拟 esp32/core/server.py）：
- *    逐行 JSON RPC 帧格式、7 设备 → 4 RPC 映射、emergency 解除补帧、
- *    无映射设备跳过、断线自动重连、优雅停止
+ *    逐行 JSON RPC 帧格式、3 设备 → 3 RPC 映射、断线自动重连、优雅停止
  */
 // 必须在动态 import src/index 前设置：模块装配时按该变量选择传输层
 process.env.HARDWARE_TRANSPORT = 'stub'
@@ -15,11 +14,7 @@ logger.level = 'silent'
 
 import pino from 'pino'
 import { createInitialDevices } from '../src/devices'
-import type {
-	DeviceState,
-	EmergencyState,
-	LightState,
-} from '../src/protocol'
+import type { DeviceState, LightState } from '../src/protocol'
 import { TcpHardwareTransport } from '../src/hardware/tcp_transport'
 import type { HardwareDesiredState } from '../src/hardware/types'
 
@@ -180,29 +175,29 @@ async function main(): Promise<void> {
 	console.log('A. SCB WebSocket 协议兼容（stub 传输层）')
 
 	let scb!: TestConn
-	ok = (await step('SCB hello → welcome（client_id + pb_id + 7 台设备快照，update_id=0）', async () => {
+	ok = (await step('SCB hello → welcome（client_id + pb_id + 3 台设备快照，update_id=0）', async () => {
 		scb = await connect('/ws/peer')
 		send(scb, 'hello', 1, { role: 'scb', client_name: 'smoke-scb', client_version: '0.1.0' })
 		const welcome = await recv(scb, 'welcome')
 		assert(welcome.payload.client_id?.startsWith('scb-'), 'client_id 已分配')
 		assert(typeof welcome.payload.pb_id === 'string', 'welcome 附 pb_id（SCB 据此识别 PB 事实源）')
-		assert(welcome.payload.snapshot.devices.length === 7, '快照 7 台设备')
+		assert(welcome.payload.snapshot.devices.length === 3, '快照 3 台设备')
 		assert(welcome.payload.snapshot.update_id === 0, '初始 update_id=0')
 	})) && ok
 
-	ok = (await step('CMD_01 客厅灯 toggle → command_ack ok=true + device_state_update 广播（含 trigger/evidence 兼容）', async () => {
+	ok = (await step('CMD_01 大门 toggle → command_ack ok=true + device_state_update 广播（含 trigger/evidence 兼容）', async () => {
 		send(scb, 'device_command', 2, {
 			cmd_id: 'CMD_01',
-			device_id: 'living_room_light',
+			device_id: 'front_door',
 			action: 'toggle',
 			confidence: 0.92,
-			evidence: { freq_hz: 11.0, window_ms: 3000, confirm_count: 3 },
+			evidence: { freq_hz: 9.0, window_ms: 3000, confirm_count: 1 },
 		})
 		const ack = await recv(scb, 'command_ack')
 		assert(ack.payload.ack_seq === 2 && ack.payload.ok === true && ack.payload.code === 'OK', 'ack 回显 seq 且 OK')
-		assert(ack.payload.state.on === true, 'ack 携带新状态 on=true')
+		assert(ack.payload.state.open === true, 'ack 携带新状态 open=true')
 		const upd = await recv(scb, 'device_state_update')
-		assert(upd.payload.device_id === 'living_room_light' && upd.payload.state.on === true, '广播灯状态')
+		assert(upd.payload.device_id === 'front_door' && upd.payload.state.open === true, '广播大门状态')
 		assert(upd.payload.source === 'scb', 'source=scb')
 		assert(upd.payload.trigger?.cmd_id === 'CMD_01' && upd.payload.trigger?.cmd_seq === 2, 'trigger 携带指令溯源')
 		assert(upd.payload.update_id === 1, 'update_id=1')
@@ -211,7 +206,7 @@ async function main(): Promise<void> {
 	ok = (await step('3s 冷却窗口：同 device+cmd 重复触发 → command_ack ok=false / COOLDOWN', async () => {
 		send(scb, 'device_command', 3, {
 			cmd_id: 'CMD_01',
-			device_id: 'living_room_light',
+			device_id: 'front_door',
 			action: 'toggle',
 			confidence: 0.9,
 		})
@@ -233,8 +228,8 @@ async function main(): Promise<void> {
 	ok = (await step('state_request → state_snapshot 反映最新状态', async () => {
 		send(scb, 'state_request', 5, {})
 		const snap = await recv(scb, 'state_snapshot')
-		assert(snap.payload.devices.length === 7, '7 台设备')
-		assert(snap.payload.devices.find((d: AnyMsg) => d.device_id === 'living_room_light').on === true, '灯为最新状态 on=true')
+		assert(snap.payload.devices.length === 3, '3 台设备')
+		assert(snap.payload.devices.find((d: AnyMsg) => d.device_id === 'front_door').open === true, '大门为最新状态 open=true')
 	})) && ok
 
 	ok = (await step('HTTP /api/health 与 /api/state 调试接口', async () => {
@@ -242,13 +237,13 @@ async function main(): Promise<void> {
 		const health = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json() as AnyMsg
 		assert(health.ok === true && health.transport === 'stub' && health.hardware_connected === true, 'health 反映 stub 已就绪')
 		const state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json() as AnyMsg
-		assert(state.devices.length === 7 && state.update_id === 1, 'state 快照与 update_id 一致')
+		assert(state.devices.length === 3 && state.update_id === 1, 'state 快照与 update_id 一致')
 	})) && ok
 
-	ok = (await step('stub 传输层收到灯派发流水（状态机 → 硬件抽象接线正确）', async () => {
+	ok = (await step('stub 传输层收到大门派发流水（状态机 → 硬件抽象接线正确）', async () => {
 		assert(hardware.transportName === 'stub', '当前装配为 stub')
 		const applied = (hardware as unknown as { applied: HardwareDesiredState[] }).applied
-		assert(applied.some((d) => d.deviceId === 'living_room_light' && d.action === 'toggle'), 'applied 含 CMD_01 灯派发')
+		assert(applied.some((d) => d.deviceId === 'front_door' && d.action === 'toggle'), 'applied 含 CMD_01 大门派发')
 	})) && ok
 
 	// ===== B. TCP 硬件传输层（mock 固件） =====
@@ -268,18 +263,16 @@ async function main(): Promise<void> {
 		assert(mock.openCount === 1, '固件侧接受 1 个连接')
 	})) && ok
 
-	ok = (await step('全量 resync：7 台设备 → 5 条 RPC 帧（4 类方法，未映射设备跳过）', async () => {
+	ok = (await step('全量 resync：3 台设备 → 3 条 RPC 帧（大门/主灯/窗帘各自到位）', async () => {
 		for (const state of initialDevices) {
 			await transport.applyDesiredState(desired(state.device_id, state))
 		}
-		await waitFor(() => mock.lines.length >= 5)
-		assert(mock.lines.length === 5, `恰好 5 帧（实际 ${mock.lines.length}）：bedroom_light/ac/tv 无硬件跳过`)
+		await waitFor(() => mock.lines.length >= 3)
+		assert(mock.lines.length === 3, `恰好 3 帧（实际 ${mock.lines.length}）`)
 		const frames = parseFrames(mock.lines)
-		assert(frames[0]!.cmd === 'light' && JSON.stringify(frames[0]!.args) === JSON.stringify({ r: 0, g: 0, b: 0 }), '初始关灯 → light(0,0,0)')
-		assert(frames[1]!.cmd === 'curtainState' && frames[1]!.args.s === false, '窗帘闭合 → curtainState(false)')
-		assert(frames[2]!.cmd === 'doorState' && frames[2]!.args.s === false, '门锁 locked=true → doorState(false)（0° 闭合）')
-		assert(frames[3]!.cmd === 'lightloop' && frames[3]!.args.s === false, '紧急未激活 → lightloop(false)')
-		assert(frames[4]!.cmd === 'light', 'emergency 解除自动补主灯恢复帧')
+		assert(frames[0]!.cmd === 'doorState' && frames[0]!.args.s === false, '大门闭合 → doorState(false)（0°）')
+		assert(frames[1]!.cmd === 'light' && JSON.stringify(frames[1]!.args) === JSON.stringify({ r: 0, g: 0, b: 0 }), '主灯熄灭 → light(0,0,0)')
+		assert(frames[2]!.cmd === 'curtainState' && frames[2]!.args.s === false, '窗帘全合 → curtainState(false)')
 		assert(mock.lines.every((l) => l.endsWith('}') && !l.endsWith('\n')), 'mock 按 \\n 分帧收到完整单行')
 	})) && ok
 
@@ -287,12 +280,12 @@ async function main(): Promise<void> {
 		mock.lines.length = 0
 		const lightOn: LightState = {
 			device_type: 'light',
-			device_id: 'living_room_light',
+			device_id: 'main_light',
 			on: true,
 			brightness: 80,
 			color_temp: 4000,
 		}
-		await transport.applyDesiredState(desired('living_room_light', lightOn, 'toggle', 'CMD_01'))
+		await transport.applyDesiredState(desired('main_light', lightOn, 'toggle', 'CMD_02'))
 		await waitFor(() => mock.lines.length === 1)
 		const [frame] = parseFrames(mock.lines)
 		assert(frame!.cmd === 'light', 'cmd=light')
@@ -301,34 +294,14 @@ async function main(): Promise<void> {
 		assert(r + g + b > 0, '开灯 RGB 非零')
 	})) && ok
 
-	ok = (await step('门锁/窗帘/紧急指令映射布尔语义正确', async () => {
+	ok = (await step('大门开 / 窗帘开 布尔语义正确', async () => {
 		mock.lines.length = 0
-		await transport.applyDesiredState(desired('door_lock', { ...stateOf('door_lock'), locked: false } as DeviceState, 'toggle', 'CMD_08'))
-		await transport.applyDesiredState(desired('living_room_curtain', { ...stateOf('living_room_curtain'), position: 100 } as DeviceState, 'toggle', 'CMD_02'))
-		const emergencyOn: EmergencyState = { device_type: 'emergency', device_id: 'emergency', active: true, triggered_at: Date.now() }
-		await transport.applyDesiredState(desired('emergency', emergencyOn, 'emergency', 'CMD_06'))
-		await waitFor(() => mock.lines.length === 3)
-		const frames = parseFrames(mock.lines)
-		assert(frames[0]!.cmd === 'doorState' && frames[0]!.args.s === true, '解锁 → doorState(true)（90° 开门）')
-		assert(frames[1]!.cmd === 'curtainState' && frames[1]!.args.s === true, '窗帘打开 → curtainState(true)')
-		assert(frames[2]!.cmd === 'lightloop' && frames[2]!.args.s === true, '紧急激活 → lightloop(true)')
-	})) && ok
-
-	ok = (await step('emergency 解除 → lightloop(false) 后紧跟主灯恢复帧（循环期间 light 被固件忽略）', async () => {
-		mock.lines.length = 0
-		const emergencyOff: EmergencyState = { device_type: 'emergency', device_id: 'emergency', active: false, triggered_at: null }
-		await transport.applyDesiredState(desired('emergency', emergencyOff, 'emergency_reset', null))
+		await transport.applyDesiredState(desired('front_door', { ...stateOf('front_door'), open: true } as DeviceState, 'toggle', 'CMD_01'))
+		await transport.applyDesiredState(desired('curtain', { ...stateOf('curtain'), position: 100 } as DeviceState, 'toggle', 'CMD_03'))
 		await waitFor(() => mock.lines.length === 2)
 		const frames = parseFrames(mock.lines)
-		assert(frames[0]!.cmd === 'lightloop' && frames[0]!.args.s === false, '先关 lightloop')
-		assert(frames[1]!.cmd === 'light', '再补 light 恢复主灯')
-	})) && ok
-
-	ok = (await step('无硬件映射设备（tv）派发不产生任何帧', async () => {
-		mock.lines.length = 0
-		await transport.applyDesiredState(desired('tv', { ...stateOf('tv'), on: true } as DeviceState, 'toggle', 'CMD_05'))
-		await sleep(100)
-		assert(mock.lines.length === 0, 'tv 无帧')
+		assert(frames[0]!.cmd === 'doorState' && frames[0]!.args.s === true, '开门 → doorState(true)（90°）')
+		assert(frames[1]!.cmd === 'curtainState' && frames[1]!.args.s === true, '窗帘打开 → curtainState(true)')
 	})) && ok
 
 	ok = (await step('断线后自动重连：固件重启同端口，传输层恢复 connected 并再次建链', async () => {

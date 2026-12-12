@@ -1,16 +1,14 @@
 /**
  * PB-HW ↔ SCB 通信协议定义（与 scb/protocol.py 的 Pydantic 模型逐字段对齐）
  *
- * 服务范围裁剪（相对 pb/src/protocol.ts）：
- * - 仅保留 SCB 对等体通道（/ws/peer）：无 /ws/pf，故移除 ui_command / admin_restart
- * - 不参与 PB↔PB 组网洪泛，故移除 peer_state_update
- * - 补齐 pb/ 未实现的 config_update（PB → SCB 解码参数下发，SCB 侧早已可接收）
+ * 真实硬件世代（3 设备）：servo 大门 / led 主灯 / stepper 窗帘，
+ * 指令集 CMD_01..03 与 scf 刺激频率 9/12/15 Hz 顺序对应。
  *
  * 通用约定（docs.md 7.3 / 7.6 / 7.9）：
  * - 消息信封 { v: 1, type, seq, ts, payload }，ts 为 UTC epoch 毫秒，单帧单 JSON
  * - zod .strict() 对齐 Pydantic extra=forbid
  * - device_id / cmd_id / action 在 schema 层放宽为 string，语义校验放业务层，
- *   以便按 7.9 错误码表产出 UNKNOWN_DEVICE / OUT_OF_RANGE 等错误
+ *   以便按 7.9 错误码表产出 UNKNOWN_DEVICE / INVALID_TRANSITION 等错误
  */
 import { z } from 'zod'
 
@@ -23,37 +21,19 @@ export type Role = 'scb' | 'pf' | 'pb'
 export type DeviceType =
 	| 'light'
 	| 'curtain'
-	| 'ac'
-	| 'tv'
-	| 'door_lock'
-	| 'emergency'
+	| 'door'
 
 export type DeviceId =
-	| 'living_room_light'
-	| 'bedroom_light'
-	| 'living_room_curtain'
-	| 'air_conditioner'
-	| 'tv'
-	| 'door_lock'
-	| 'emergency'
+	| 'front_door'
+	| 'main_light'
+	| 'curtain'
 
 export type CommandId =
 	| 'CMD_01'
 	| 'CMD_02'
 	| 'CMD_03'
-	| 'CMD_04'
-	| 'CMD_05'
-	| 'CMD_06'
-	| 'CMD_07'
-	| 'CMD_08'
 
-export type Action =
-	| 'toggle'
-	| 'temp_up'
-	| 'temp_down'
-	| 'brightness_cycle'
-	| 'emergency'
-	| 'emergency_reset'
+export type Action = 'toggle'
 
 export type ErrorCode =
 	| 'OK'
@@ -65,16 +45,11 @@ export type ErrorCode =
 	| 'COOLDOWN'
 	| 'INTERNAL'
 
-/** CMD_xx → (device_id, action) 映射（docs.md 7.4 迁移表 / 7.7 COMMAND_MAP） */
+/** CMD_xx → (device_id, action) 映射（docs.md 7.2 / 7.4，与 scb/decision.py 一致） */
 export const COMMAND_MAP: Record<CommandId, { device_id: DeviceId; action: Action }> = {
-	CMD_01: { device_id: 'living_room_light', action: 'toggle' },
-	CMD_02: { device_id: 'living_room_curtain', action: 'toggle' },
-	CMD_03: { device_id: 'air_conditioner', action: 'temp_up' },
-	CMD_04: { device_id: 'air_conditioner', action: 'temp_down' },
-	CMD_05: { device_id: 'tv', action: 'toggle' },
-	CMD_06: { device_id: 'emergency', action: 'emergency' },
-	CMD_07: { device_id: 'bedroom_light', action: 'brightness_cycle' },
-	CMD_08: { device_id: 'door_lock', action: 'toggle' },
+	CMD_01: { device_id: 'front_door', action: 'toggle' },
+	CMD_02: { device_id: 'main_light', action: 'toggle' },
+	CMD_03: { device_id: 'curtain', action: 'toggle' },
 }
 
 // ---------- 2. 设备状态（PB-HW 为下游真实硬件的唯一事实源） ----------
@@ -93,51 +68,18 @@ export interface CurtainState {
 	position: number // 0–100，0=全合 100=全开
 }
 
-export interface AcState {
-	device_type: 'ac'
+export interface DoorState {
+	device_type: 'door'
 	device_id: DeviceId
-	on: boolean
-	target_temp: number // 16–30 ℃
-	fan_swing: boolean
-}
-
-export interface TvState {
-	device_type: 'tv'
-	device_id: DeviceId
-	on: boolean
-	volume: number // 0–100
-}
-
-export interface DoorLockState {
-	device_type: 'door_lock'
-	device_id: DeviceId
-	locked: boolean
-}
-
-export interface EmergencyState {
-	device_type: 'emergency'
-	device_id: DeviceId
-	active: boolean
-	triggered_at: number | null // epoch ms
+	open: boolean
 }
 
 export type DeviceState =
 	| LightState
 	| CurtainState
-	| AcState
-	| TvState
-	| DoorLockState
-	| EmergencyState
+	| DoorState
 
 // ---------- 3. 上行 payload schema（SCB → PB-HW） ----------
-
-/** 空调温度步长，默认 1 ℃ */
-export const CommandParamsSchema = z
-	.object({
-		step: z.number().int().min(1).max(5),
-	})
-	.strict()
-export type CommandParams = z.infer<typeof CommandParamsSchema>
 
 /** 解码证据：freq_hz=FBCCA 识别的刺激频率，window_ms=解码窗口，confirm_count=连续一致轮数 */
 export const EvidenceSchema = z
@@ -188,7 +130,6 @@ export const DeviceCommandPayloadSchema = z
 		cmd_id: z.string(),
 		device_id: z.string(),
 		action: z.string(),
-		params: CommandParamsSchema.optional(),
 		confidence: z.number().min(0).max(1),
 		evidence: EvidenceSchema.nullish(),
 	})

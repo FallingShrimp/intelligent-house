@@ -15,7 +15,7 @@ for _path in (DATA_DIR, LOG_DIR, SAVED_EPOCHS_DIR):
 
 
 # ---------------- BLE: ESP32-S3 MI_8CH firmware ----------------
-BLE_DEVICE_NAME = "MI_8CH"
+BLE_DEVICE_NAME = "BCI_test"
 BLE_SERVICE_UUID = "2d5a1000-8a77-4d88-9f55-1b76d0b1a1c0"
 BLE_NOTIFY_CHAR_UUID = "2d5a1001-8a77-4d88-9f55-1b76d0b1a1c0"   # Data notify
 BLE_CONTROL_CHAR_UUID = "2d5a1002-8a77-4d88-9f55-1b76d0b1a1c0"  # Write / Write No Response

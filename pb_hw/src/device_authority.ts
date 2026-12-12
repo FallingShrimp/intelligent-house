@@ -98,7 +98,7 @@ export class DeviceAuthority {
 				message: `指令冷却中（${remainS}s 后可重试）`,
 			}
 		}
-		const result = applyAction(this.devices.get(data.device_id)!, mapped.action, data.params?.step ?? 1)
+		const result = applyAction(this.devices.get(data.device_id)!, mapped.action)
 		if (!result.ok) {
 			return { kind: 'ack', ok: false, code: result.code, message: result.message }
 		}

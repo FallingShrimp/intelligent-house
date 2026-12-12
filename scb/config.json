@@ -1,9 +1,9 @@
 {
-  "peer_urls": ["ws://localhost:3000/ws/peer"],
+  "peer_urls": ["ws://localhost:3100/ws/peer"],
   "listen_port": null,
   "mode": "ble",
   "eeg_provider_path": "D:\\Project\\Joule-providers\\EEG-Provider",
-  "ble_device_name": "BCI_D",
+  "ble_device_name": "BCI_test",
   "frequencies": [9.0, 12.0, 15.0],
   "threshold": 0.45,
   "confirm_count": 1,

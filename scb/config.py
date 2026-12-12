@@ -24,7 +24,7 @@ class SCBConfig:
     listen_port 启用本机对端服务端（可被其它 PB/SCB 反向接入）。
     """
     peer_urls: list[str] = field(
-        default_factory=lambda: ["ws://localhost:3000/ws/peer"]
+        default_factory=lambda: ["ws://localhost:3100/ws/peer"]
     )                                           # 可直连对端（PB/SCB）URL 列表
     listen_host: str = "0.0.0.0"                # 对端服务端监听地址
     listen_port: int | None = None              # 对端服务端端口；None = 不启用监听
@@ -39,7 +39,7 @@ class SCBConfig:
     nd8_host: str = "127.0.0.1"                 # ND8 设备地址
     nd8_port: int = 8899
     eeg_provider_path: str = r"D:\Project\Joule-providers\EEG-Provider"  # BLE 采集复用工程路径
-    ble_device_name: str = "BCI_D"              # BLE 设备名（覆盖 EEG-Provider 的 BLE_DEVICE_NAME，不修改该工程）
+    ble_device_name: str = "BCI_test"           # BLE 设备名（覆盖 EEG-Provider 的 BLE_DEVICE_NAME，不修改该工程）
     srate: int = 250                            # 输出采样率（重采样后）
     record_srate: int = 1000                    # ND8 内部记录率
     heartbeat_interval_s: float = 5.0           # 心跳周期

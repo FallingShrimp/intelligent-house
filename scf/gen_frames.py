@@ -15,13 +15,14 @@ SCF SSVEP 预渲染帧图生成器（PIL 实现，借鉴 NDDrone-SDK 预渲染�
   --outdir   帧图输出目录，默认 scf/frames
 
 输出结构：
-  scf/frames/{cmd_index:02d}/{frame_no}.png   各指令块的逐帧图（frame_no: 0..count-1，
+  scf/frames/{cmd_index:02d}/{frame_no}.png   各指令块的逐帧闪烁图（frame_no: 0..count-1，
                                               cmd_index: 1..len(commands)，对应 CMD_01..）
-  scf/frames/prompt.png                       整屏提示帧（开始前的操作说明画面）
+  scf/frames/static/{cmd_index:02d}.png       各指令块的静态提示帧（中等亮度，带块上文字），
+                                              stimulus.py 在提示阶段按闪烁布局原位呈现
 
 帧序列设计：每个刺激块按其 freq_hz 与 refresh_rate 计算正弦亮度包络
 （白色块亮度在 30%～100% 灰度间变化），块中心恒定绘制红色注视十字；
-指令文字仅在静态帧（prompt.png 等非闪烁画面）上绘制。
+指令文字仅在静态提示帧上绘制。屏幕上除刺激块及块上内容外不绘制任何文字。
 """
 from __future__ import annotations
 
@@ -31,31 +32,23 @@ import sys
 
 try:
     from .common import (
-        BASE_DIR,
         DEFAULT_CONFIG_PATH,
         FRAMES_DIR,
         compute_layout,
         cycle_is_consistent,
         brightness_env,
         draw_block_image,
-        draw_center_text,
         load_config,
-        load_font,
-        modulate,
     )
 except ImportError:  # 兼容 `python scf/gen_frames.py` 直接运行
     from common import (
-        BASE_DIR,
         DEFAULT_CONFIG_PATH,
         FRAMES_DIR,
         compute_layout,
         cycle_is_consistent,
         brightness_env,
         draw_block_image,
-        draw_center_text,
         load_config,
-        load_font,
-        modulate,
     )
 
 
@@ -68,59 +61,27 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def draw_prompt_image(config: dict, layout: dict):
+def generate_static_blocks(config: dict, layout: dict, outdir: str) -> str:
     """
-    绘制整屏提示帧 prompt.png：黑底 + 标题 + 操作说明 + 各块静态预览 + 参数提示。
-    刺激尚未开始，各块以固定中等亮度（env=0.65）呈现，不闪烁。
-    各块先按真实布局合成整屏小图，再整体等比缩放放入标题与底部说明之间，
-    避免遮挡与溢出。
+    生成各刺激块的静态提示帧（env=0.65 中等亮度，flicker=False 带块上文字），
+    保存为 outdir/static/{cmd_index:02d}.png。stimulus.py 在提示阶段按与闪烁
+    完全相同的布局位置呈现这些帧，保证刺激块在提示时与闪烁时位置逐像素一致。
     """
-    from PIL import Image, ImageDraw
-
-    win_w, win_h = layout["window_size"]
-    img = Image.new("RGB", (win_w, win_h), (8, 8, 8))
-    draw = ImageDraw.Draw(img)
-
-    title_font = load_font(int(win_h * 0.075))
-    tip_font = load_font(int(win_h * 0.038))
-    foot_font = load_font(int(win_h * 0.030))
-
-    # 顶部标题与操作说明
-    draw_center_text(draw, win_w / 2, win_h * 0.075, "SSVEP 智能家居刺激面板",
-                     title_font, (240, 240, 240))
-    draw_center_text(draw, win_w / 2, win_h * 0.155,
-                     "注视目标闪烁块以发出指令 · 按 空格 开始 · 按 ESC 退出",
-                     tip_font, (170, 170, 170))
-
-    # 中部：按真实布局合成各块静态帧（env=0.65 中等亮度），整体等比缩放后居中
-    mini = Image.new("RGB", (win_w, win_h), (8, 8, 8))
-    for i, cmd in enumerate(config["commands"]):
-        x, y = layout["positions"][i]
+    static_dir = os.path.join(outdir, "static")
+    os.makedirs(static_dir, exist_ok=True)
+    for i, cmd in enumerate(config["commands"], start=1):
         block = draw_block_image(cmd, config, frame_no=0,
                                  block_w=layout["block_w"],
                                  block_h=layout["block_h"],
-                                 env=0.65, flicker=False)  # 静态中等亮度，绘制文字
-        mini.paste(block, (x, y))
-    avail_h = int(win_h * 0.68)   # 标题区与底部说明之间的高度
-    avail_w = int(win_w * 0.92)
-    scale = min(avail_h / win_h, avail_w / win_w)
-    mini = mini.resize((int(win_w * scale), int(win_h * scale)), Image.LANCZOS)
-    img.paste(mini, ((win_w - mini.width) // 2,
-                     int(win_h * 0.21) + (avail_h - mini.height) // 2))
-
-    # 底部参数提示
-    rr = config["refresh_rate"]
-    fpc = config["frames_per_cycle"]
-    freqs = "/".join(f"{float(c['freq_hz']):.0f}" for c in config["commands"])
-    draw_center_text(draw, win_w / 2, win_h - win_h * 0.035,
-                     f"刷新率 {rr} Hz · 周期 {fpc} 帧 · 频率表 {freqs} Hz · "
-                     f"白色块 30%–100% 正弦调制 · 中心红色注视十字",
-                     foot_font, (120, 120, 120))
-    return img
+                                 env=0.65, flicker=False)
+        path = os.path.join(static_dir, f"{i:02d}.png")
+        block.save(path)
+        print(f"[SCF] {cmd['id']} 静态提示帧已生成 -> {path}")
+    return static_dir
 
 
 def generate(config: dict, frames_per_cycle: int, outdir: str) -> None:
-    """按配置逐块逐帧渲染 PNG 并输出 prompt.png。"""
+    """按配置逐块逐帧渲染 PNG 并输出静态提示帧。"""
     os.makedirs(outdir, exist_ok=True)
 
     # 周期一致性校验：不满足时仅警告（帧序循环会出现相位跳变）
@@ -151,11 +112,9 @@ def generate(config: dict, frames_per_cycle: int, outdir: str) -> None:
         print(f"[SCF] {cmd['id']}（{cmd['label']}，{freq:.1f} Hz）"
               f"已生成 {frames_per_cycle} 帧 -> {cmd_dir}")
 
-    prompt_path = os.path.join(outdir, "prompt.png")
-    draw_prompt_image(config, layout).save(prompt_path)
-    print(f"[SCF] 提示帧已生成 -> {prompt_path}")
-    print(f"[SCF] 完成：{done} 帧块图 + 1 张提示帧（块尺寸 {block_w}x{block_h}，"
-          f"白色块 + 红色注视十字，文字仅静态帧绘制）")
+    generate_static_blocks(config, layout, outdir)
+    print(f"[SCF] 完成：{done} 帧闪烁图 + {len(config['commands'])} 张静态提示帧"
+          f"（块尺寸 {block_w}x{block_h}，白色块 + 红色注视十字，文字仅静态帧绘制）")
 
 
 def main(argv=None) -> int:

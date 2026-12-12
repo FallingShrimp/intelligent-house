@@ -7,7 +7,6 @@
  * - 自动重连：连接失败 / 链路断开按 1s→2s→5s→10s 指数退避，进程内永不放弃
  * - 写队列：离线期间帧入有界队列（上限 128，溢出丢最旧并告警），drain 后续传
  * - 读循环：兼容固件 server.py「有返回值才回写一行 JSON」的未来扩展，坏帧只记日志
- * - 告警恢复：emergency 解除时固件 lightloop 关闭后灯停留循环末色，自动补一帧最近主灯状态
  * - 异常内消：链路故障不向上抛，不打断 SCB 指令受理与状态广播（HardwareTransport 契约）
  *
  * 重连后的状态收敛由 index.ts 监听 onConnectionChange(true) 触发全量 resync 完成，
@@ -42,9 +41,6 @@ export class TcpHardwareTransport implements HardwareTransport {
 	private rxBuffer = ''
 	private reportHandler: ReportHandler | null = null
 	private connectionHandler: ConnectionChangeHandler | null = null
-
-	/** 最近一次主灯 light 帧：emergency 解除后补帧恢复灯光 */
-	private lastLightFrame: FirmwareRpcCall = { cmd: 'light', args: { r: 0, g: 0, b: 0 } }
 
 	constructor(
 		private readonly logger: Logger,
@@ -93,12 +89,7 @@ export class TcpHardwareTransport implements HardwareTransport {
 			return
 		}
 		for (const frame of frames) {
-			if (frame.cmd === 'light') this.lastLightFrame = frame
 			this.enqueue(frame)
-		}
-		// emergency 解除：先关 lightloop 再重发主灯，否则 light 调用被固件忽略
-		if (desired.deviceId === 'emergency' && desired.state.device_type === 'emergency' && !desired.state.active) {
-			this.enqueue(this.lastLightFrame)
 		}
 		this.logger.info(
 			{
