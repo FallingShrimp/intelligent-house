@@ -18,6 +18,7 @@ if __package__ in (None, ""):
 
 import matplotlib.pyplot as plt
 import numpy as np
+import scipy.signal as sps
 from matplotlib.animation import FuncAnimation
 
 from scb.acquisition import build_acquisition
@@ -82,7 +83,8 @@ def main() -> int:
         ax.tick_params(labelbottom=False)
     axes[-1].tick_params(labelbottom=True)
     axes[-1].set_xlabel("时间 (s)")
-    axes[0].set_title(f"实时 EEG · {cfg.mode} · {srate}Hz · µV")
+    axes[0].set_title(f"实时 EEG · {cfg.mode} · {srate}Hz · 0.5-30Hz · µV")
+    sos = sps.butter(2, [0.5, 30.0], btype="bandpass", fs=srate, output="sos")
 
     def update(_frame: int):
         with lock:
@@ -90,17 +92,21 @@ def main() -> int:
         if not data:
             return lines
         window = np.concatenate(data, axis=1)
+        # 带通显示：原始信号以慢漂移为主，不做高通会把振荡压成一条平线
+        if window.shape[1] > 3 * (sos.shape[0] - 1):
+            window = sps.sosfiltfilt(sos, window, axis=1)
         x = np.arange(window.shape[1]) / srate \
             + (chunks[0][0] - chunks[-1][0]) / 1000.0
         for i, line in enumerate(lines):
             line.set_data(x, window[i])
-            span = max(float(np.abs(window[i]).max()) * 1.1, 1.0)
+            span = max(float(np.percentile(np.abs(window[i]), 99.5)) * 1.5, 0.5)
             axes[i].set_ylim(-span, span)
         axes[-1].set_xlim(x[0], x[-1])
         return lines
 
     fig.canvas.mpl_connect("close_event", lambda _e: stop_event.set())
-    FuncAnimation(fig, update, interval=50, cache_frame_data=False)
+    anim = FuncAnimation(fig, update, interval=50, cache_frame_data=False)
+    fig._anim = anim  # 保持引用，避免动画对象被 GC 后停止刷新
     try:
         plt.show()
     finally:

@@ -137,7 +137,7 @@ class BleAcquisition(BaseAcquisition):
     采集链（与参考工程一致）：
         MI_8CH → BLE Notify → EegBleStreamParser（V 单位）
           → reorder_channels → ×1e6 转 µV → 均值降采样（1000Hz → srate）
-          → pc_time 时间戳环形缓存
+          → device_time 时间戳环形缓存
         → read_epoch 出口 50/100Hz 工频陷波（EEG-Provider 的陷波仅在显示与
           注意力解调路径，原始推流无滤波，必须在此补齐）+ CAR
     read_epoch(start_ms, length_s) 按时间戳切窗，等待窗口数据积累后返回 CAR 结果。
@@ -166,6 +166,7 @@ class BleAcquisition(BaseAcquisition):
         self._acc = np.zeros(len(self.channels), dtype=np.float64)
         self._acc_time = 0.0
         self._acc_count = 0
+        self._warned_at = 0.0
         self._reorder = reorder_channels
 
         def log(msg: str, level: str = "INFO") -> None:
@@ -183,13 +184,13 @@ class BleAcquisition(BaseAcquisition):
             channels_uv = self._reorder(sample["channels"]) * 1e6
             if not np.isfinite(channels_uv).all():
                 return
-            pc_ms = float(sample["pc_time"]) * 1000.0
+            dev_ms = float(sample["device_time"]) * 1000.0
             with self._lock:
                 if self._decim <= 1:
-                    self._buf.append((pc_ms, channels_uv))
+                    self._buf.append((dev_ms, channels_uv))
                     return
                 self._acc += channels_uv
-                self._acc_time += pc_ms
+                self._acc_time += dev_ms
                 self._acc_count += 1
                 if self._acc_count >= self._decim:
                     self._buf.append((self._acc_time / self._decim,
@@ -203,31 +204,54 @@ class BleAcquisition(BaseAcquisition):
     def read_epoch(self, start_ms: int, length_s: float) -> np.ndarray:
         """按窗口起始时间戳（ms）切出 length_s 秒数据，返回 CAR 后 (通道 × 采样点)。
 
-        窗口未积累时 sleep 等待（与 Nd8Acquisition 一致）；窗口已过去但因丢帧
-        点数不足时以末值补齐，保证 FBCCA 输入形状（lag + winLEN）。
+        device_time 由设备样本计数重建，与墙钟共用同一起点（仅差首个包的单程延迟），
+        因此直接把窗口终点对齐到 end_ms，不再做 pc-dev 偏移补偿：后者一旦时钟漂移，
+        dev_end 会落到缓存之外，导致每窗都取到同一段旧数据（波形全平）并反复报丢帧。
         """
         need = int(round(self.srate * length_s))
-        end_ms = start_ms + int(length_s * 1000)
+        span_ms = int(round(length_s * 1000))
+        end_ms = start_ms + span_ms
+        deadline = time.monotonic() + max(1.5, length_s + 1.0)
         while True:
             with self._lock:
-                data = [v for ts, v in self._buf if start_ms <= ts < end_ms]
-                newest = self._buf[-1][0] if self._buf else 0.0
-            if len(data) >= need:
+                newest = self._buf[-1][0] if self._buf else None
+                tail = [(ts, v) for ts, v in self._buf if ts < end_ms][-need:]
+            if newest is not None and newest >= end_ms:
                 break
-            if newest < end_ms:
-                time.sleep(0.05)  # 窗口尚未积累，等待采集线程入库
-                continue
-            if not data:  # 缓存已翻转（start_ms 过旧），从最早可见数据补起
-                data = [self._buf[0][1]] if self._buf else []
+            if time.monotonic() >= deadline:
+                self._log_throttled(
+                    f"等待窗口超时：终点 {end_ms}，最新设备时间 {newest}"
+                    f"（设备时钟滞后于墙钟，退回最新数据）", "WARN")
+                break
+            time.sleep(0.05)
+        if len(tail) >= need:
+            data = [v for _ts, v in tail]
+            if tail[-1][0] - tail[0][0] > span_ms * 1.3:
+                self._log_throttled(f"数据稀疏：窗口 {length_s:.1f}s 实际跨度 "
+                                    f"{(tail[-1][0] - tail[0][0]) / 1000.0:.2f}s", "WARN")
+        else:
+            with self._lock:
+                first = self._buf[0][1] if self._buf else None
+                newest_dev = self._buf[-1][0] if self._buf else 0.0
+                rate = sum(1 for ts, _v in self._buf if ts >= newest_dev - 1000.0)
+            data = [v for _ts, v in tail]
             real = len(data)
+            if not data:
+                data = [first] if first is not None else [np.zeros(len(self.channels))]
             while len(data) < need:
                 data.append(data[-1])
-            self._log(f"窗口 {start_ms} 丢帧，仅 {real}/{need} 点真实数据，末值补齐", "WARN")
-            break
+            self._log_throttled(f"窗口数据不足：真实 {real}/{need} 点，实测送达 {rate}/s"
+                                f"（目标 {self.srate}/s，{length_s:.1f}s 窗口）", "WARN")
         epoch = np.stack(data[:need], axis=0).T
         # 共平均参考 CAR：各通道减去所有通道的瞬时均值
         epoch = epoch - epoch.mean(axis=0, keepdims=True)
         return notch_mains(epoch, self.srate)
+
+    def _log_throttled(self, msg: str, level: str = "WARN") -> None:
+        now_s = time.time()
+        if now_s - self._warned_at >= 2.0:
+            self._warned_at = now_s
+            self._log(msg, level)
 
     @property
     def connected(self) -> bool:

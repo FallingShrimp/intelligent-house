@@ -20,17 +20,17 @@ class WifiManager:
         self.wlan.connect(device.configs["ssid"], device.configs["password"])
         while not self.wlan.isconnected():
             if lightState:
-                device.mainLight.color(255, 0, 255)
+                device.indicatorLight.color(255, 0, 255)
                 lightState = False
             else:
-                device.mainLight.color(0, 0, 255)
+                device.indicatorLight.color(0, 0, 255)
                 lightState = True
             time.sleep(0.5)
             print("wait wifi")
         print("wifi loaded")
-        device.mainLight.color(0, 255, 0)
+        device.indicatorLight.color(0, 255, 0)
         time.sleep(3)
-        device.mainLight.color(0, 0, 0)
+        device.indicatorLight.color(0, 0, 0)
         self.loading = False
 
     async def stateGuard(self):

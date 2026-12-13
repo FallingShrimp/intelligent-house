@@ -1,7 +1,7 @@
 """SCB 决策与防误触引擎（试验制，docs 6.2）：
 
-- 置信度阈值：ρ ≥ 0.45（可调）
-- 连续确认：连续 N（默认 1）轮试验识别结果一致（1 = 每轮独立判决）
+- 置信度阈值：ρ > 0.5（可调）
+- 确认轮数：confirm_count（默认 1 = 单次识别即触发；>1 才需连续多轮一致）
 - 时间约束：N 轮确认须在 window_time_limit_s（默认 60s）内完成，超时重置
 - 指令冷却：同一指令触发后 3 秒内不再重复触发
 输出确认的类别索引（由上层映射为 cmd_id）。
@@ -35,7 +35,7 @@ def freq_of(class_idx: int, frequencies: list[float]) -> float:
 class DecisionEngine:
     """滑动窗口连续解码决策：一致窗口计数 + 时间约束 + 冷却"""
 
-    def __init__(self, threshold: float = 0.45, confirm_count: int = 1,
+    def __init__(self, threshold: float = 0.5, confirm_count: int = 1,
                  cooldown_s: float = 3.0, window_time_limit_s: float = 60.0):
         self.threshold = threshold
         self.confirm_count = confirm_count
@@ -53,28 +53,35 @@ class DecisionEngine:
         if rho < self.threshold:
             self._reset()
             return None
-        # 2) 与当前连续序列不一致 → 重新计数
+        # 2) 单次识别模式：一轮即判定（仅受冷却约束）
+        if self.confirm_count <= 1:
+            return self._fire(class_idx, now)
+        # 3) 与当前连续序列不一致 → 重新计数
         if class_idx != self._streak_class:
             self._streak_class = class_idx
             self._streak_count = 1
             self._streak_start = now
             return None
         self._streak_count += 1
-        # 3) 时间约束：confirm_count 轮确认须在 window_time_limit_s 内完成
+        # 4) 时间约束：confirm_count 轮确认须在 window_time_limit_s 内完成
         if now - self._streak_start > self.window_time_limit_s:
             self._streak_class = class_idx
             self._streak_count = 1
             self._streak_start = now
             return None
-        # 4) 达到连续确认次数
+        # 5) 达到连续确认次数
         if self._streak_count >= self.confirm_count:
-            last = self._last_fired.get(class_idx)
-            self._reset()
-            if last is not None and now - last < self.cooldown_s:
-                return None  # 命中冷却：丢弃本次确认
-            self._last_fired[class_idx] = now
-            return class_idx
+            return self._fire(class_idx, now)
         return None
+
+    def _fire(self, class_idx: int, now: float) -> Optional[int]:
+        """冷却校验通过则记录触发并返回类别索引"""
+        last = self._last_fired.get(class_idx)
+        self._reset()
+        if last is not None and now - last < self.cooldown_s:
+            return None
+        self._last_fired[class_idx] = now
+        return class_idx
 
     def apply_update(self, threshold=None, confirm_count=None,
                      cooldown_s=None, decode_window_s=None) -> None:

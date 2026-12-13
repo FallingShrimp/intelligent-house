@@ -1,2 +1,2 @@
 lighton = False
-lightloop = False
+indicateLoop = False

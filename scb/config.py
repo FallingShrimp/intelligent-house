@@ -32,7 +32,7 @@ class SCBConfig:
     frequencies: list[float] = field(
         default_factory=lambda: [9.0, 12.0, 15.0]
     )                                           # 3 类刺激频率，对应 CMD_01–CMD_03（间隔 3Hz，谐波互不重叠且低于 50Hz 工频）
-    threshold: float = 0.45                     # 置信度阈值 ρ
+    threshold: float = 0.5                      # 置信度阈值 ρ（>0.5 即触发指令）
     confirm_count: int = 1                      # 连续确认试验轮数（1 = 每轮独立判决）
     cooldown_s: float = 3.0                     # 同一指令冷却时间
     decode_window_s: float = 3.0                # 解码窗口长度

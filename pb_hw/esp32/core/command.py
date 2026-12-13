@@ -1,29 +1,26 @@
-import state
-from device import curtain, door, mainLight
 from rpc import remote
 
+inMCU = False
+try:
+    import network
+
+    network.country()
+    inMCU = True
+except ImportError:
+    print("out of mcu")
+if inMCU:
+    from device import curtain, door, mainLight
+else:
+    from typing import Any
+
+    curtain: Any = None
+    mainLight: Any = None
+    door: Any = None
+
 
 @remote
-async def light(s: bool):
-    if state.lightloop:
-        return
-    mainLight.color(255 * s, 255 * s, 255 * s)
-    state.lighton = s
-
-
-@remote
-async def lightswitch():
-    if state.lightloop:
-        return
-    state.lighton = not state.lighton
-    s = state.lighton
-    mainLight.color(255 * s, 255 * s, 255 * s)
-
-
-@remote
-async def lightloop(s):
-    state.lightloop = s
-    mainLight.color(0, 0, 0)
+async def lightState(s: bool):
+    mainLight.state(s)
 
 
 @remote

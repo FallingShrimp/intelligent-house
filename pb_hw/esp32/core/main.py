@@ -12,10 +12,10 @@ print(STATE)
 
 async def lightLoop():
     while True:
-        if state.lightloop:
-            device.mainLight.color(255, 0, 0)
+        if state.indicateLoop:
+            device.indicatorLight.color(255, 0, 0)
             await asyncio.sleep(1)
-            device.mainLight.color(0, 0, 255)
+            device.indicatorLight.color(0, 0, 255)
             await asyncio.sleep(1)
             print("led heartbeat")
         await asyncio.sleep(2)

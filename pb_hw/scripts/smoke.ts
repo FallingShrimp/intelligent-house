@@ -271,12 +271,12 @@ async function main(): Promise<void> {
 		assert(mock.lines.length === 3, `恰好 3 帧（实际 ${mock.lines.length}）`)
 		const frames = parseFrames(mock.lines)
 		assert(frames[0]!.cmd === 'doorState' && frames[0]!.args.s === false, '大门闭合 → doorState(false)（0°）')
-		assert(frames[1]!.cmd === 'light' && JSON.stringify(frames[1]!.args) === JSON.stringify({ r: 0, g: 0, b: 0 }), '主灯熄灭 → light(0,0,0)')
+		assert(frames[1]!.cmd === 'lightState' && frames[1]!.args.s === false, '主灯熄灭 → lightState(false)')
 		assert(frames[2]!.cmd === 'curtainState' && frames[2]!.args.s === false, '窗帘全合 → curtainState(false)')
 		assert(mock.lines.every((l) => l.endsWith('}') && !l.endsWith('\n')), 'mock 按 \\n 分帧收到完整单行')
 	})) && ok
 
-	ok = (await step('开灯（亮度 80 / 色温 4000K）→ light 帧 RGB 分量均为 0–255 整数且非零', async () => {
+	ok = (await step('开灯 → lightState(true) 布尔开关语义', async () => {
 		mock.lines.length = 0
 		const lightOn: LightState = {
 			device_type: 'light',
@@ -288,10 +288,8 @@ async function main(): Promise<void> {
 		await transport.applyDesiredState(desired('main_light', lightOn, 'toggle', 'CMD_02'))
 		await waitFor(() => mock.lines.length === 1)
 		const [frame] = parseFrames(mock.lines)
-		assert(frame!.cmd === 'light', 'cmd=light')
-		const { r, g, b } = frame!.args as { r: number; g: number; b: number }
-		for (const v of [r, g, b]) assert(Number.isInteger(v) && v >= 0 && v <= 255, `RGB 合法分量: ${v}`)
-		assert(r + g + b > 0, '开灯 RGB 非零')
+		assert(frame!.cmd === 'lightState', 'cmd=lightState')
+		assert(frame!.args.s === true, '开灯 → s=true')
 	})) && ok
 
 	ok = (await step('大门开 / 窗帘开 布尔语义正确', async () => {

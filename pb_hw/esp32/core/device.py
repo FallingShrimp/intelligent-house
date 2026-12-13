@@ -8,6 +8,7 @@ INITIALCONFIG = {
     "password": "B" * 8,
 }
 
+indicatorLight = None
 mainLight = None
 curtain = None
 door = None
@@ -17,10 +18,11 @@ wifiManager = WifiManager()
 try:
     from devices import isDevicesConnected, led, servo, stepper
 
-    mainLight = led.LightLED(48)
+    indicatorLight = led.LightLED(48)
     if isDevicesConnected():
-        curtain = stepper.Stepper(13, 12, 14, 27)
-        door = servo.Servo(25)
+        mainLight = led.LightLED(2, False)
+        curtain = stepper.Stepper(13, 12, 14, 21)
+        door = servo.Servo(15)
 except ImportError:
     pass
 

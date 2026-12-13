@@ -5,7 +5,7 @@
   "eeg_provider_path": "D:\\Project\\Joule-providers\\EEG-Provider",
   "ble_device_name": "BCI_test",
   "frequencies": [9.0, 12.0, 15.0],
-  "threshold": 0.45,
+  "threshold": 0.5,
   "confirm_count": 1,
   "cooldown_s": 3.0,
   "decode_window_s": 3.0,

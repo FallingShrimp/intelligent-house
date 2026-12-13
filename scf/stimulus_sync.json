@@ -1,5 +1,5 @@
 {
-  "started_at_ms": 1797060194222,
+  "started_at_ms": 1797152449548,
   "refresh_rate": 60.0,
   "frequencies": [
     9.0,
@@ -11,29 +11,78 @@
     1920,
     1080
   ],
-  "actual_frame_rate": 59.8835,
+  "actual_frame_rate": 59.9564,
   "trials": [
     {
       "trial": 1,
-      "start_ms": 1797060194222,
-      "end_ms": 1797060197207,
-      "duration_ms": 2985,
+      "start_ms": 1797152449548,
+      "end_ms": 1797152452537,
+      "duration_ms": 2989,
       "frames_played": 180
     },
     {
       "trial": 2,
-      "start_ms": 1797060213700,
-      "end_ms": 1797060216676,
-      "duration_ms": 2976,
+      "start_ms": 1797152456505,
+      "end_ms": 1797152459483,
+      "duration_ms": 2978,
       "frames_played": 180
     },
     {
       "trial": 3,
-      "start_ms": 1797060228346,
-      "end_ms": 1797060231323,
-      "duration_ms": 2977,
+      "start_ms": 1797152463725,
+      "end_ms": 1797152466700,
+      "duration_ms": 2975,
+      "frames_played": 180
+    },
+    {
+      "trial": 4,
+      "start_ms": 1797152470293,
+      "end_ms": 1797152473269,
+      "duration_ms": 2976,
+      "frames_played": 180
+    },
+    {
+      "trial": 5,
+      "start_ms": 1797152496572,
+      "end_ms": 1797152499553,
+      "duration_ms": 2981,
+      "frames_played": 180
+    },
+    {
+      "trial": 6,
+      "start_ms": 1797152504815,
+      "end_ms": 1797152507799,
+      "duration_ms": 2984,
+      "frames_played": 180
+    },
+    {
+      "trial": 7,
+      "start_ms": 1797152513334,
+      "end_ms": 1797152516319,
+      "duration_ms": 2985,
+      "frames_played": 180
+    },
+    {
+      "trial": 8,
+      "start_ms": 1797152526250,
+      "end_ms": 1797152529236,
+      "duration_ms": 2986,
+      "frames_played": 180
+    },
+    {
+      "trial": 9,
+      "start_ms": 1797152532389,
+      "end_ms": 1797152535369,
+      "duration_ms": 2980,
+      "frames_played": 180
+    },
+    {
+      "trial": 10,
+      "start_ms": 1797152545511,
+      "end_ms": 1797152548483,
+      "duration_ms": 2972,
       "frames_played": 180
     }
   ],
-  "ended_at_ms": 1797060241071
+  "ended_at_ms": 1797152584287
 }
