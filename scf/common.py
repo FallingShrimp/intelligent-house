@@ -27,6 +27,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 FRAMES_DIR = os.path.join(BASE_DIR, "frames")
 SYNC_PATH = os.path.join(BASE_DIR, "stimulus_sync.json")
+RESULT_PATH = os.path.join(BASE_DIR, "stimulus_result.json")
 
 # 中文字体候选（按优先级）：黑体 → 微软雅黑 → 等线；全部缺失时退化为英文 label
 FONT_CANDIDATES = [
@@ -43,6 +44,17 @@ def load_config(path: str | None = None) -> dict:
     """加载刺激配置 JSON；path 为空时读取 scf/config.json。"""
     with open(path or DEFAULT_CONFIG_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def load_result() -> dict | None:
+    """读取 scf/stimulus_result.json（SCB 写入的本轮识别结果），不存在/损坏返回 None。"""
+    if not os.path.isfile(RESULT_PATH):
+        return None
+    try:
+        with open(RESULT_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None
 
 
 def compute_layout(config: dict, window_size: tuple[int, int] | None = None) -> dict:

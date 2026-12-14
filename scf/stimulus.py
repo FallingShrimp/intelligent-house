@@ -40,6 +40,7 @@ try:
         SYNC_PATH,
         compute_layout,
         load_config,
+        load_result,
     )
 except ImportError:  # 兼容 `python scf/stimulus.py` 直接运行
     from common import (
@@ -48,6 +49,7 @@ except ImportError:  # 兼容 `python scf/stimulus.py` 直接运行
         SYNC_PATH,
         compute_layout,
         load_config,
+        load_result,
     )
 
 
@@ -178,6 +180,39 @@ def run(config: dict, frames_dir: str) -> None:
 
         frame_stims = load_block_stims(win, config, layout, frames_dir)
         static_stims = load_static_stims(win, config, layout, frames_dir)
+        # 半透明高亮矩形：轮次结束后覆盖在“本轮置信度最高”的目标块上
+        overlay = visual.Rect(win, width=layout["block_w"], height=layout["block_h"],
+                              pos=(0, 0), fillColor=(1, 1, 1),
+                              lineColor=(0, 0, 0), lineWidth=0,
+                              opacity=0.0, units="pix", colorSpace="rgb")
+
+        def prompt_and_wait() -> bool:
+            """提示阶段：绘制静态块 + 上一轮识别结果高亮；空格继续、ESC 退出。"""
+            last_start = int(trials[-1]["start_ms"]) if trials else None
+            result = None
+            frame_no = 0
+            while True:
+                frame_no += 1
+                if frame_no % 12 == 1:  # 约每 0.2 s 重新读取一次结果文件
+                    result = load_result()
+                for stim in static_stims:
+                    stim.draw()
+                idx = int(result.get("class_idx", -1)) if result else -1
+                if (last_start is not None and result is not None
+                        and int(result.get("start_ms", -1)) == last_start
+                        and 0 <= idx < len(config["commands"])):
+                    # 绿色=达到阈值并已下发指令；红色=置信度不足未下发
+                    overlay.setPos(block_pos(layout, idx))
+                    overlay.setFillColor((0.10, 0.80, 0.20) if result.get("fired")
+                                         else (0.85, 0.15, 0.15))
+                    overlay.opacity = 0.35
+                    overlay.draw()
+                win.flip()
+                keys = event.getKeys(keyList=["space", "escape"])
+                if "space" in keys:
+                    return True
+                if "escape" in keys:
+                    return False
 
         # 分轮次主循环：提示阶段呈现静态帧（与闪烁同布局），空格开始 →
         # 闪烁 stimulus_duration_s 秒 → 自动停止 → 分析窗口（SCB 持续滚动
@@ -189,11 +224,7 @@ def run(config: dict, frames_dir: str) -> None:
         trial_no = 0
         n_frames_played = 0
         while True:
-            for stim in static_stims:
-                stim.draw()
-            win.flip()
-            keys = event.waitKeys(keyList=["space", "escape"])
-            if "escape" in keys:
+            if not prompt_and_wait():
                 print("[SCF] 在提示阶段退出")
                 break
             trial_no += 1

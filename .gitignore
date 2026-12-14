@@ -4,3 +4,4 @@ __pycache__
 dist
 *.docx
 项目*
+*.pdf

@@ -18,9 +18,11 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import numpy as np
+
 from scb.acquisition import build_acquisition
 from scb.client import SCBClient
-from scb.config import SCBConfig, load_config, load_scf_sync
+from scb.config import SCBConfig, load_config, load_scf_sync, write_scf_result
 from scb.decision import CMD_ACTIONS, DecisionEngine, cmd_id_of, freq_of
 from scb.decoder import SSVEPDecoder
 from scb.experiment_recorder import save_experiment
@@ -160,13 +162,24 @@ async def run_pipeline(cfg: SCBConfig, smoke: bool) -> int:
             # 采集本试验数据（SDK 同步接口放线程池，避免阻塞事件循环）：
             # 读取 [start-lag, start+window]，predict 截取后解码窗恰为闪烁期
             read_ms = int(trial["start_ms"]) - lag_ms
-            epoch = await asyncio.to_thread(acq.read_epoch, read_ms,
-                                            decoder.epoch_length_s)
-
-            # FBCCA 解码 → 决策
-            t0 = time.perf_counter()
-            class_idx, rho = decoder.predict(epoch)
-            decode_ms = (time.perf_counter() - t0) * 1000
+            if acq.connected:
+                epoch = await asyncio.to_thread(acq.read_epoch, read_ms,
+                                                decoder.epoch_length_s)
+                t0 = time.perf_counter()
+                class_idx, rho = decoder.predict(epoch)
+                decode_ms = (time.perf_counter() - t0) * 1000
+                confidences = None
+                simulated = False
+            else:
+                # 未连接 EEG：改用随机置信度仿真，避免读数据报错并让流程可跑通
+                confidences = np.random.uniform(0.0, 1.0, len(cfg.frequencies))
+                class_idx = int(np.argmax(confidences))
+                rho = float(confidences[class_idx])
+                epoch = None
+                decode_ms = 0.0
+                simulated = True
+                logger.info("trial#%d 未连接 EEG，使用随机置信度仿真：%s",
+                            trial_count, np.round(confidences, 3).tolist())
             logger.info("trial#%d 识别 %.1fHz (%s) ρ=%.3f 阈值=%.2f 解码耗时 %.1fms",
                         trial_count, freq_of(class_idx, cfg.frequencies),
                         cmd_id_of(class_idx).value, rho, cfg.threshold, decode_ms)
@@ -190,15 +203,32 @@ async def run_pipeline(cfg: SCBConfig, smoke: bool) -> int:
                     offline_confirms += 1
 
                 # 实验记录：截取本次试验的解码窗（闪烁期）真实 EEG 渲染为波形图保存
-                try:
-                    png = await asyncio.to_thread(
-                        save_experiment,
-                        epoch[:, decoder.lag:decoder.lag + decoder.win_len_points],
-                        cfg.srate, cfg.channels, cmd_id_of(confirmed).value,
-                        freq_of(confirmed, cfg.frequencies), rho, trial_count)
-                    logger.info("实验记录已保存：%s", png)
-                except Exception:
-                    logger.exception("实验记录保存失败")
+                if epoch is not None:
+                    try:
+                        png = await asyncio.to_thread(
+                            save_experiment,
+                            epoch[:, decoder.lag:decoder.lag + decoder.win_len_points],
+                            cfg.srate, cfg.channels, cmd_id_of(confirmed).value,
+                            freq_of(confirmed, cfg.frequencies), rho, trial_count)
+                        logger.info("实验记录已保存：%s", png)
+                    except Exception:
+                        logger.exception("实验记录保存失败")
+
+            # 写回本轮识别结果，供 SCF 高亮本轮置信度最高的目标（绿=已下发，红=未下发）
+            write_scf_result({
+                "trial": trial["trial"],
+                "start_ms": int(trial["start_ms"]),
+                "class_idx": class_idx,
+                "cmd_id": cmd_id_of(class_idx).value,
+                "freq_hz": freq_of(class_idx, cfg.frequencies),
+                "rho": rho,
+                "threshold": cfg.threshold,
+                "fired": confirmed is not None,
+                "confidences": (confidences.tolist()
+                                if confidences is not None else None),
+                "simulated": simulated,
+                "updated_at_ms": int(time.time() * 1000),
+            })
 
             if smoke and (sent_via_pb >= SMOKE_COMMANDS):
                 break

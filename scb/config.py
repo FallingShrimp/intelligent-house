@@ -11,6 +11,7 @@ PKG_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = PKG_DIR.parent
 DEFAULT_CONFIG_PATH = PKG_DIR / "config.json"
 SCF_SYNC_PATH = PROJECT_ROOT / "scf" / "stimulus_sync.json"
+SCF_RESULT_PATH = PROJECT_ROOT / "scf" / "stimulus_result.json"
 
 # NDDrone-SDK 源码目录（采集与解码复用）
 SDK_SRC_PATH = PROJECT_ROOT / "NDDrone-SDK" / "src"
@@ -85,3 +86,12 @@ def load_scf_sync() -> dict | None:
         return json.loads(SCF_SYNC_PATH.read_text(encoding="utf-8"))
     except Exception:  # 文件损坏时忽略，不影响主流程
         return None
+
+
+def write_scf_result(result: dict) -> None:
+    """把本轮识别结果写入 ../scf/stimulus_result.json，供 SCF 叠加半透明高亮"""
+    try:
+        SCF_RESULT_PATH.write_text(
+            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        pass

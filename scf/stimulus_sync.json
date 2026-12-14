@@ -1,5 +1,5 @@
 {
-  "started_at_ms": 1797152449548,
+  "started_at_ms": 1797244840179,
   "refresh_rate": 60.0,
   "frequencies": [
     9.0,
@@ -11,78 +11,85 @@
     1920,
     1080
   ],
-  "actual_frame_rate": 59.9564,
+  "actual_frame_rate": 58.9954,
   "trials": [
     {
       "trial": 1,
-      "start_ms": 1797152449548,
-      "end_ms": 1797152452537,
-      "duration_ms": 2989,
+      "start_ms": 1797244840179,
+      "end_ms": 1797244843179,
+      "duration_ms": 3000,
       "frames_played": 180
     },
     {
       "trial": 2,
-      "start_ms": 1797152456505,
-      "end_ms": 1797152459483,
-      "duration_ms": 2978,
+      "start_ms": 1797244844784,
+      "end_ms": 1797244847784,
+      "duration_ms": 3000,
       "frames_played": 180
     },
     {
       "trial": 3,
-      "start_ms": 1797152463725,
-      "end_ms": 1797152466700,
-      "duration_ms": 2975,
+      "start_ms": 1797244848865,
+      "end_ms": 1797244851865,
+      "duration_ms": 3000,
       "frames_played": 180
     },
     {
       "trial": 4,
-      "start_ms": 1797152470293,
-      "end_ms": 1797152473269,
-      "duration_ms": 2976,
+      "start_ms": 1797244852796,
+      "end_ms": 1797244855796,
+      "duration_ms": 3000,
       "frames_played": 180
     },
     {
       "trial": 5,
-      "start_ms": 1797152496572,
-      "end_ms": 1797152499553,
-      "duration_ms": 2981,
+      "start_ms": 1797244856765,
+      "end_ms": 1797244859765,
+      "duration_ms": 3000,
       "frames_played": 180
     },
     {
       "trial": 6,
-      "start_ms": 1797152504815,
-      "end_ms": 1797152507799,
-      "duration_ms": 2984,
+      "start_ms": 1797244864048,
+      "end_ms": 1797244867046,
+      "duration_ms": 2998,
       "frames_played": 180
     },
     {
       "trial": 7,
-      "start_ms": 1797152513334,
-      "end_ms": 1797152516319,
-      "duration_ms": 2985,
+      "start_ms": 1797244882486,
+      "end_ms": 1797244885485,
+      "duration_ms": 2999,
       "frames_played": 180
     },
     {
       "trial": 8,
-      "start_ms": 1797152526250,
-      "end_ms": 1797152529236,
-      "duration_ms": 2986,
+      "start_ms": 1797244886633,
+      "end_ms": 1797244889630,
+      "duration_ms": 2997,
       "frames_played": 180
     },
     {
       "trial": 9,
-      "start_ms": 1797152532389,
-      "end_ms": 1797152535369,
-      "duration_ms": 2980,
+      "start_ms": 1797244890947,
+      "end_ms": 1797244893948,
+      "duration_ms": 3001,
       "frames_played": 180
     },
     {
       "trial": 10,
-      "start_ms": 1797152545511,
-      "end_ms": 1797152548483,
-      "duration_ms": 2972,
+      "start_ms": 1797244895087,
+      "end_ms": 1797244898085,
+      "duration_ms": 2998,
+      "frames_played": 180
+    },
+    {
+      "trial": 11,
+      "start_ms": 1797244899466,
+      "end_ms": 1797244902464,
+      "duration_ms": 2998,
       "frames_played": 180
     }
   ],
-  "ended_at_ms": 1797152584287
+  "ended_at_ms": 1797246122652
 }
