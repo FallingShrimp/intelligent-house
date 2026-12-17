@@ -36,7 +36,7 @@ class WifiManager:
             print("wait wifi")
         print("wifi loaded")
         device.indicatorLight.color(0, 255, 0)
-        await asyncio.sleep(3)
+        await asyncio.sleep(1)
         device.indicatorLight.color(0, 0, 0)
         self.loading = False
 
