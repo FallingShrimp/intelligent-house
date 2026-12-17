@@ -6,3 +6,4 @@ dist
 项目*
 *.pdf
 models/*
+experiments/*
