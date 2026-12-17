@@ -36,24 +36,27 @@ class Role(str, Enum):
 class DeviceType(str, Enum):
     LIGHT = "light"
     CURTAIN = "curtain"
-    DOOR = "door"
+    BED = "bed"
 
 
 class DeviceId(str, Enum):
-    FRONT_DOOR = "front_door"                    # 大门（esp32 servo）
+    BED = "bed"                                  # 床（esp32 servo，角度 130–160）
     MAIN_LIGHT = "main_light"                    # 主灯（esp32 led）
     CURTAIN = "curtain"                          # 窗帘（esp32 stepper）
 
 
 class CommandId(str, Enum):
-    """SSVEP 解码输出的 3 个固定指令（对应 7.2 指令集）"""
-    CMD_01 = "CMD_01"  # 大门 开/关 @ 9.0Hz
-    CMD_02 = "CMD_02"  # 主灯 开/关 @ 12.0Hz
-    CMD_03 = "CMD_03"  # 窗帘 开/合 @ 15.0Hz
+    """SSVEP 解码输出的 4 个固定指令（对应 7.2 指令集）"""
+    CMD_01 = "CMD_01"  # 床 角度+5° @ 9.0Hz
+    CMD_02 = "CMD_02"  # 床 角度-5° @ 11.0Hz
+    CMD_03 = "CMD_03"  # 主灯 开/关 @ 13.0Hz
+    CMD_04 = "CMD_04"  # 窗帘 开/合 @ 15.0Hz
 
 
 class Action(str, Enum):
     TOGGLE = "toggle"                      # 开关 / 开合切换
+    INCREASE = "increase"                  # 数值增加（床角度 +5°）
+    DECREASE = "decrease"                  # 数值减少（床角度 -5°）
 
 
 class ErrorCode(str, Enum):
@@ -83,14 +86,14 @@ class CurtainState(StrictModel):
     position: int = Field(ge=0, le=100)  # % 0=全合 100=全开
 
 
-class DoorState(StrictModel):
-    device_type: Literal[DeviceType.DOOR]
+class BedState(StrictModel):
+    device_type: Literal[DeviceType.BED]
     device_id: DeviceId
-    open: bool
+    angle: int = Field(ge=130, le=160)  # 床舵机角度（°）
 
 
 DeviceState = Annotated[
-    Union[LightState, CurtainState, DoorState],
+    Union[LightState, CurtainState, BedState],
     Field(discriminator="device_type"),
 ]
 

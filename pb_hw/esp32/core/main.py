@@ -5,10 +5,6 @@ import server
 import state
 from command import STATE
 
-device.loadConfig()
-device.wifiManager.reload()
-print(STATE)
-
 
 async def lightLoop():
     while True:
@@ -22,6 +18,9 @@ async def lightLoop():
 
 
 async def main():
+    device.loadConfig()
+    await device.wifiManager.reload()
+    print(STATE)
     asyncio.create_task(device.wifiManager.stateGuard())
     asyncio.create_task(lightLoop())
     asyncio.create_task(server.run())

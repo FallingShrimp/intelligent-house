@@ -1,18 +1,25 @@
 import asyncio
-import time
 
 import device
-from network import WLAN
+
+try:
+    from network import WLAN as W
+
+    WLAN = W
+except ImportError:
+    WLAN: type["W"] = None  # type: ignore
 
 
 class WifiManager:
     def __init__(self) -> None:
+        if WLAN is None:
+            return
         self.wlan = WLAN()
         self.wlan.active(True)
         self.wlan.config(hostname="intellihouse1145")
         self.loading = False
 
-    def reload(self):
+    async def reload(self):
         self.loading = True
         lightState = False
         print("wifi loading")
@@ -25,11 +32,11 @@ class WifiManager:
             else:
                 device.indicatorLight.color(0, 0, 255)
                 lightState = True
-            time.sleep(0.5)
+            await asyncio.sleep(0.5)
             print("wait wifi")
         print("wifi loaded")
         device.indicatorLight.color(0, 255, 0)
-        time.sleep(3)
+        await asyncio.sleep(3)
         device.indicatorLight.color(0, 0, 0)
         self.loading = False
 
@@ -37,6 +44,6 @@ class WifiManager:
         while True:
             while not self.loading:
                 if not self.wlan.isconnected():
-                    self.reload()
+                    await self.reload()
                 await asyncio.sleep(1)
             await asyncio.sleep(1)

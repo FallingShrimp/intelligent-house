@@ -14,16 +14,17 @@ from typing import Optional
 from scb.protocol import Action, CommandId, DeviceId
 
 # 指令 → 设备/动作映射（docs 7.2 / 7.4，PB 状态机执行对应迁移；
-# 对应 pb_hw/esp32 三台设备：servo 大门 / led 主灯 / stepper 窗帘）
+# 对应 pb_hw/esp32 三台设备：servo 床 / led 主灯 / stepper 窗帘）
 CMD_ACTIONS: dict[str, tuple[DeviceId, Action]] = {
-    "CMD_01": (DeviceId.FRONT_DOOR, Action.TOGGLE),
-    "CMD_02": (DeviceId.MAIN_LIGHT, Action.TOGGLE),
-    "CMD_03": (DeviceId.CURTAIN, Action.TOGGLE),
+    "CMD_01": (DeviceId.BED, Action.INCREASE),
+    "CMD_02": (DeviceId.BED, Action.DECREASE),
+    "CMD_03": (DeviceId.MAIN_LIGHT, Action.TOGGLE),
+    "CMD_04": (DeviceId.CURTAIN, Action.TOGGLE),
 }
 
 
 def cmd_id_of(class_idx: int) -> CommandId:
-    """FBCCA 类别索引 → 指令编码（0 → CMD_01 … 2 → CMD_03）"""
+    """FBCCA 类别索引 → 指令编码（0 → CMD_01 … 3 → CMD_04）"""
     return CommandId[f"CMD_{class_idx + 1:02d}"]
 
 

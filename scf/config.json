@@ -5,29 +5,37 @@
   "stimulus_duration_s": 3.0,
   "layout": {
     "rows": 1,
-    "cols": 3,
+    "cols": 4,
     "margin_ratio": 0.04,
     "gap_ratio": 0.03
   },
   "commands": [
     {
       "id": "CMD_01",
-      "label": "大门 开/关",
-      "label_en": "Door OPEN/CLOSE",
-      "icon": "门",
+      "label": "床 角度+5",
+      "label_en": "Bed +5°",
+      "icon": "床",
       "freq_hz": 9.0,
       "color": [224, 224, 96]
     },
     {
       "id": "CMD_02",
-      "label": "主灯 开/关",
-      "label_en": "Light ON/OFF",
-      "icon": "灯",
-      "freq_hz": 12.0,
-      "color": [255, 170, 64]
+      "label": "床 角度-5",
+      "label_en": "Bed -5°",
+      "icon": "床",
+      "freq_hz": 11.0,
+      "color": [96, 224, 160]
     },
     {
       "id": "CMD_03",
+      "label": "主灯 开/关",
+      "label_en": "Light ON/OFF",
+      "icon": "灯",
+      "freq_hz": 13.0,
+      "color": [255, 170, 64]
+    },
+    {
+      "id": "CMD_04",
       "label": "窗帘 开/合",
       "label_en": "Curtain OPEN/CLOSE",
       "icon": "帘",

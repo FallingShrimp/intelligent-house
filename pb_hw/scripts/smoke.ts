@@ -13,7 +13,7 @@ const { app, logger, hardware } = await import('../src/index')
 logger.level = 'silent'
 
 import pino from 'pino'
-import { createInitialDevices } from '../src/devices'
+import { applyAction, createInitialDevices } from '../src/devices'
 import type { DeviceState, LightState } from '../src/protocol'
 import { TcpHardwareTransport } from '../src/hardware/tcp_transport'
 import type { HardwareDesiredState } from '../src/hardware/types'
@@ -185,19 +185,19 @@ async function main(): Promise<void> {
 		assert(welcome.payload.snapshot.update_id === 0, '初始 update_id=0')
 	})) && ok
 
-	ok = (await step('CMD_01 大门 toggle → command_ack ok=true + device_state_update 广播（含 trigger/evidence 兼容）', async () => {
+	ok = (await step('CMD_01 床角度 increase → command_ack ok=true + device_state_update 广播（含 trigger/evidence 兼容）', async () => {
 		send(scb, 'device_command', 2, {
 			cmd_id: 'CMD_01',
-			device_id: 'front_door',
-			action: 'toggle',
+			device_id: 'bed',
+			action: 'increase',
 			confidence: 0.92,
 			evidence: { freq_hz: 9.0, window_ms: 3000, confirm_count: 1 },
 		})
 		const ack = await recv(scb, 'command_ack')
 		assert(ack.payload.ack_seq === 2 && ack.payload.ok === true && ack.payload.code === 'OK', 'ack 回显 seq 且 OK')
-		assert(ack.payload.state.open === true, 'ack 携带新状态 open=true')
+		assert(ack.payload.state.angle === 145, 'ack 携带新角度 145°')
 		const upd = await recv(scb, 'device_state_update')
-		assert(upd.payload.device_id === 'front_door' && upd.payload.state.open === true, '广播大门状态')
+		assert(upd.payload.device_id === 'bed' && upd.payload.state.angle === 145, '广播床角度状态')
 		assert(upd.payload.source === 'scb', 'source=scb')
 		assert(upd.payload.trigger?.cmd_id === 'CMD_01' && upd.payload.trigger?.cmd_seq === 2, 'trigger 携带指令溯源')
 		assert(upd.payload.update_id === 1, 'update_id=1')
@@ -206,12 +206,23 @@ async function main(): Promise<void> {
 	ok = (await step('3s 冷却窗口：同 device+cmd 重复触发 → command_ack ok=false / COOLDOWN', async () => {
 		send(scb, 'device_command', 3, {
 			cmd_id: 'CMD_01',
-			device_id: 'front_door',
-			action: 'toggle',
+			device_id: 'bed',
+			action: 'increase',
 			confidence: 0.9,
 		})
 		const ack = await recv(scb, 'command_ack')
 		assert(ack.payload.ack_seq === 3 && ack.payload.ok === false && ack.payload.code === 'COOLDOWN', 'COOLDOWN 拒绝')
+	})) && ok
+
+	ok = (await step('床角度范围 130–160° 严格限制（越界 → OUT_OF_RANGE，状态不变）', async () => {
+		const bedLow: DeviceState = { device_type: 'bed', device_id: 'bed', angle: 130 }
+		const bedHigh: DeviceState = { device_type: 'bed', device_id: 'bed', angle: 160 }
+		const dec = applyAction(bedLow, 'decrease')
+		assert(!dec.ok && dec.code === 'OUT_OF_RANGE', '130° 再 -5° → OUT_OF_RANGE')
+		const inc = applyAction(bedHigh, 'increase')
+		assert(!inc.ok && inc.code === 'OUT_OF_RANGE', '160° 再 +5° → OUT_OF_RANGE')
+		const mid = applyAction(bedLow, 'increase')
+		assert(mid.ok && mid.state.device_type === 'bed' && mid.state.angle === 135, '130° +5° → 135°')
 	})) && ok
 
 	ok = (await step('未知设备 → error 帧 UNKNOWN_DEVICE 且 ref_seq 回显', async () => {
@@ -229,7 +240,7 @@ async function main(): Promise<void> {
 		send(scb, 'state_request', 5, {})
 		const snap = await recv(scb, 'state_snapshot')
 		assert(snap.payload.devices.length === 3, '3 台设备')
-		assert(snap.payload.devices.find((d: AnyMsg) => d.device_id === 'front_door').open === true, '大门为最新状态 open=true')
+		assert(snap.payload.devices.find((d: AnyMsg) => d.device_id === 'bed').angle === 145, '床为最新状态 angle=145')
 	})) && ok
 
 	ok = (await step('HTTP /api/health 与 /api/state 调试接口', async () => {
@@ -240,10 +251,10 @@ async function main(): Promise<void> {
 		assert(state.devices.length === 3 && state.update_id === 1, 'state 快照与 update_id 一致')
 	})) && ok
 
-	ok = (await step('stub 传输层收到大门派发流水（状态机 → 硬件抽象接线正确）', async () => {
+	ok = (await step('stub 传输层收到床派发流水（状态机 → 硬件抽象接线正确）', async () => {
 		assert(hardware.transportName === 'stub', '当前装配为 stub')
 		const applied = (hardware as unknown as { applied: HardwareDesiredState[] }).applied
-		assert(applied.some((d) => d.deviceId === 'front_door' && d.action === 'toggle'), 'applied 含 CMD_01 大门派发')
+		assert(applied.some((d) => d.deviceId === 'bed' && d.action === 'increase'), 'applied 含 CMD_01 床派发')
 	})) && ok
 
 	// ===== B. TCP 硬件传输层（mock 固件） =====
@@ -263,16 +274,16 @@ async function main(): Promise<void> {
 		assert(mock.openCount === 1, '固件侧接受 1 个连接')
 	})) && ok
 
-	ok = (await step('全量 resync：3 台设备 → 3 条 RPC 帧（大门/主灯/窗帘各自到位）', async () => {
+	ok = (await step('全量 resync：3 台设备 → 3 条 RPC 帧（床/主灯/窗帘各自到位）', async () => {
 		for (const state of initialDevices) {
 			await transport.applyDesiredState(desired(state.device_id, state))
 		}
 		await waitFor(() => mock.lines.length >= 3)
 		assert(mock.lines.length === 3, `恰好 3 帧（实际 ${mock.lines.length}）`)
 		const frames = parseFrames(mock.lines)
-		assert(frames[0]!.cmd === 'doorState' && frames[0]!.args.s === false, '大门闭合 → doorState(false)（0°）')
+		assert(frames[0]!.cmd === 'bedAngle' && frames[0]!.args.angle === 140, '床平放 → bedAngle(140)')
 		assert(frames[1]!.cmd === 'lightState' && frames[1]!.args.s === false, '主灯熄灭 → lightState(false)')
-		assert(frames[2]!.cmd === 'curtainState' && frames[2]!.args.s === false, '窗帘全合 → curtainState(false)')
+		assert(frames[2]!.cmd === 'curtainRotate' && frames[2]!.args.angle === -720, '窗帘全合 → curtainRotate(-720)')
 		assert(mock.lines.every((l) => l.endsWith('}') && !l.endsWith('\n')), 'mock 按 \\n 分帧收到完整单行')
 	})) && ok
 
@@ -285,21 +296,23 @@ async function main(): Promise<void> {
 			brightness: 80,
 			color_temp: 4000,
 		}
-		await transport.applyDesiredState(desired('main_light', lightOn, 'toggle', 'CMD_02'))
+		await transport.applyDesiredState(desired('main_light', lightOn, 'toggle', 'CMD_03'))
 		await waitFor(() => mock.lines.length === 1)
 		const [frame] = parseFrames(mock.lines)
 		assert(frame!.cmd === 'lightState', 'cmd=lightState')
 		assert(frame!.args.s === true, '开灯 → s=true')
 	})) && ok
 
-	ok = (await step('大门开 / 窗帘开 布尔语义正确', async () => {
+	ok = (await step('床角度 / 窗帘打开 角度语义正确', async () => {
 		mock.lines.length = 0
-		await transport.applyDesiredState(desired('front_door', { ...stateOf('front_door'), open: true } as DeviceState, 'toggle', 'CMD_01'))
-		await transport.applyDesiredState(desired('curtain', { ...stateOf('curtain'), position: 100 } as DeviceState, 'toggle', 'CMD_03'))
+		const bed = stateOf('bed')
+		assert(bed.device_type === 'bed', '床设备类型正确')
+		await transport.applyDesiredState(desired('bed', { ...bed, angle: 155 }, 'increase', 'CMD_01'))
+		await transport.applyDesiredState(desired('curtain', { ...stateOf('curtain'), position: 100 } as DeviceState, 'toggle', 'CMD_04'))
 		await waitFor(() => mock.lines.length === 2)
 		const frames = parseFrames(mock.lines)
-		assert(frames[0]!.cmd === 'doorState' && frames[0]!.args.s === true, '开门 → doorState(true)（90°）')
-		assert(frames[1]!.cmd === 'curtainState' && frames[1]!.args.s === true, '窗帘打开 → curtainState(true)')
+		assert(frames[0]!.cmd === 'bedAngle' && frames[0]!.args.angle === 155, '床角度 → bedAngle(155)')
+		assert(frames[1]!.cmd === 'curtainRotate' && frames[1]!.args.angle === 720, '窗帘打开 → curtainRotate(720)')
 	})) && ok
 
 	ok = (await step('断线后自动重连：固件重启同端口，传输层恢复 connected 并再次建链', async () => {

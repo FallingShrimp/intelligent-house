@@ -1,4 +1,4 @@
-import time
+import asyncio
 
 from machine import Pin
 
@@ -29,24 +29,30 @@ class Stepper:
             Pin(in3, Pin.OUT),
             Pin(in4, Pin.OUT),
         ]
-        self.sequence = HALF_STEP_SEQUENCE
+        self.sequence = FULL_STEP_SEQUENCE
         self.stepIndex = 0
-        self.stepsPerRev = FULL_REV_STEPS * 2
+        self.stepsPerRev = FULL_REV_STEPS
+        self.stepping = False
 
     def writeSequence(self, idx):
         for coil, val in zip(self.coils, self.sequence[idx % len(self.sequence)]):
             coil.value(val)
 
-    def step(self, steps, delaying=2):
+    async def step(self, steps):
+        if self.stepping:
+            return
+        self.stepping = True
         n = len(self.sequence)
         direction = 1 if steps >= 0 else -1
         for _ in range(abs(steps)):
             self.stepIndex = (self.stepIndex + direction) % n
             self.writeSequence(self.stepIndex)
-            time.sleep_ms(delaying)
+            await asyncio.sleep(2 / 1000)
+        self.stepping = False
+        self.release()
 
-    def rotate(self, angle, delaying=2):
-        self.step(int(self.stepsPerRev * angle / 360), delaying)
+    async def rotate(self, angle):
+        await self.step(int(self.stepsPerRev * angle / 360))
 
     def release(self):
         for coil in self.coils:

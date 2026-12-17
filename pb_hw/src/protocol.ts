@@ -1,8 +1,8 @@
 /**
  * PB-HW ↔ SCB 通信协议定义（与 scb/protocol.py 的 Pydantic 模型逐字段对齐）
  *
- * 真实硬件世代（3 设备）：servo 大门 / led 主灯 / stepper 窗帘，
- * 指令集 CMD_01..03 与 scf 刺激频率 9/12/15 Hz 顺序对应。
+ * 真实硬件世代（3 设备）：servo 床 / led 主灯 / stepper 窗帘，
+ * 指令集 CMD_01..04 与 scf 刺激频率 9/11/13/15 Hz 顺序对应。
  *
  * 通用约定（docs.md 7.3 / 7.6 / 7.9）：
  * - 消息信封 { v: 1, type, seq, ts, payload }，ts 为 UTC epoch 毫秒，单帧单 JSON
@@ -21,10 +21,10 @@ export type Role = 'scb' | 'pf' | 'pb'
 export type DeviceType =
 	| 'light'
 	| 'curtain'
-	| 'door'
+	| 'bed'
 
 export type DeviceId =
-	| 'front_door'
+	| 'bed'
 	| 'main_light'
 	| 'curtain'
 
@@ -32,8 +32,9 @@ export type CommandId =
 	| 'CMD_01'
 	| 'CMD_02'
 	| 'CMD_03'
+	| 'CMD_04'
 
-export type Action = 'toggle'
+export type Action = 'toggle' | 'increase' | 'decrease'
 
 export type ErrorCode =
 	| 'OK'
@@ -47,9 +48,10 @@ export type ErrorCode =
 
 /** CMD_xx → (device_id, action) 映射（docs.md 7.2 / 7.4，与 scb/decision.py 一致） */
 export const COMMAND_MAP: Record<CommandId, { device_id: DeviceId; action: Action }> = {
-	CMD_01: { device_id: 'front_door', action: 'toggle' },
-	CMD_02: { device_id: 'main_light', action: 'toggle' },
-	CMD_03: { device_id: 'curtain', action: 'toggle' },
+	CMD_01: { device_id: 'bed', action: 'increase' },
+	CMD_02: { device_id: 'bed', action: 'decrease' },
+	CMD_03: { device_id: 'main_light', action: 'toggle' },
+	CMD_04: { device_id: 'curtain', action: 'toggle' },
 }
 
 // ---------- 2. 设备状态（PB-HW 为下游真实硬件的唯一事实源） ----------
@@ -68,16 +70,16 @@ export interface CurtainState {
 	position: number // 0–100，0=全合 100=全开
 }
 
-export interface DoorState {
-	device_type: 'door'
+export interface BedState {
+	device_type: 'bed'
 	device_id: DeviceId
-	open: boolean
+	angle: number // 130–160°
 }
 
 export type DeviceState =
 	| LightState
 	| CurtainState
-	| DoorState
+	| BedState
 
 // ---------- 3. 上行 payload schema（SCB → PB-HW） ----------
 

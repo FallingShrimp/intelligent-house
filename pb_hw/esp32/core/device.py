@@ -11,7 +11,7 @@ INITIALCONFIG = {
 indicatorLight = None
 mainLight = None
 curtain = None
-door = None
+bed = None
 configs = INITIALCONFIG
 wifiManager = WifiManager()
 
@@ -21,8 +21,8 @@ try:
     indicatorLight = led.LightLED(48)
     if isDevicesConnected():
         mainLight = led.LightLED(2, False)
-        curtain = stepper.Stepper(13, 12, 14, 21)
-        door = servo.Servo(15)
+        curtain = stepper.Stepper(14, 13, 12, 11)
+        bed = servo.Servo(21)
 except ImportError:
     pass
 

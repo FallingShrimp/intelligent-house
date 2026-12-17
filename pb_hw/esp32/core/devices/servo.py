@@ -1,4 +1,4 @@
-import time
+import asyncio
 
 from machine import PWM, Pin
 
@@ -11,23 +11,12 @@ class Servo:
         self.pwm = PWM(Pin(pin_num), freq=50)
         self.currentAngle = -1
 
-    def goto(self, angle):
+    async def goto(self, angle):
         angle = max(0, min(180, angle))
         duty = int(DUTY_MIN + (angle / 180) * (DUTY_MAX - DUTY_MIN))
         self.pwm.duty(duty)
         self.currentAngle = angle
-        time.sleep_ms(15)
-
-    def sweep(self, start=0, end=180, step=2, delaying=20):
-        for a in range(start, end + 1, step):
-            self.goto(a)
-            time.sleep_ms(delaying)
-        for a in range(end, start - 1, -step):
-            self.goto(a)
-            time.sleep_ms(delaying)
-
-    def goCenter(self):
-        self.goto(90)
+        await asyncio.sleep(15 / 1000)
 
     def free(self):
         self.pwm.deinit()

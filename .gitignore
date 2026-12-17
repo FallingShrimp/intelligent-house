@@ -5,3 +5,4 @@ dist
 *.docx
 项目*
 *.pdf
+models/*

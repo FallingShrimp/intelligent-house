@@ -1,9 +1,10 @@
 {
-  "started_at_ms": 1797244840179,
+  "started_at_ms": 1797427435317,
   "refresh_rate": 60.0,
   "frequencies": [
     9.0,
-    12.0,
+    11.0,
+    13.0,
     15.0
   ],
   "frame_count": 60,
@@ -11,85 +12,155 @@
     1920,
     1080
   ],
-  "actual_frame_rate": 58.9954,
+  "actual_frame_rate": 59.7353,
   "trials": [
     {
       "trial": 1,
-      "start_ms": 1797244840179,
-      "end_ms": 1797244843179,
-      "duration_ms": 3000,
+      "start_ms": 1797427435317,
+      "end_ms": 1797427438319,
+      "duration_ms": 3002,
       "frames_played": 180
     },
     {
       "trial": 2,
-      "start_ms": 1797244844784,
-      "end_ms": 1797244847784,
-      "duration_ms": 3000,
+      "start_ms": 1797427451137,
+      "end_ms": 1797427454133,
+      "duration_ms": 2996,
       "frames_played": 180
     },
     {
       "trial": 3,
-      "start_ms": 1797244848865,
-      "end_ms": 1797244851865,
-      "duration_ms": 3000,
+      "start_ms": 1797427469134,
+      "end_ms": 1797427472132,
+      "duration_ms": 2998,
       "frames_played": 180
     },
     {
       "trial": 4,
-      "start_ms": 1797244852796,
-      "end_ms": 1797244855796,
-      "duration_ms": 3000,
+      "start_ms": 1797427559401,
+      "end_ms": 1797427562399,
+      "duration_ms": 2998,
       "frames_played": 180
     },
     {
       "trial": 5,
-      "start_ms": 1797244856765,
-      "end_ms": 1797244859765,
+      "start_ms": 1797427612938,
+      "end_ms": 1797427615938,
       "duration_ms": 3000,
       "frames_played": 180
     },
     {
       "trial": 6,
-      "start_ms": 1797244864048,
-      "end_ms": 1797244867046,
-      "duration_ms": 2998,
+      "start_ms": 1797427622568,
+      "end_ms": 1797427625568,
+      "duration_ms": 3000,
       "frames_played": 180
     },
     {
       "trial": 7,
-      "start_ms": 1797244882486,
-      "end_ms": 1797244885485,
-      "duration_ms": 2999,
-      "frames_played": 180
-    },
-    {
-      "trial": 8,
-      "start_ms": 1797244886633,
-      "end_ms": 1797244889630,
-      "duration_ms": 2997,
-      "frames_played": 180
-    },
-    {
-      "trial": 9,
-      "start_ms": 1797244890947,
-      "end_ms": 1797244893948,
+      "start_ms": 1797427629600,
+      "end_ms": 1797427632601,
       "duration_ms": 3001,
       "frames_played": 180
     },
     {
-      "trial": 10,
-      "start_ms": 1797244895087,
-      "end_ms": 1797244898085,
+      "trial": 8,
+      "start_ms": 1797427636886,
+      "end_ms": 1797427639882,
+      "duration_ms": 2996,
+      "frames_played": 180
+    },
+    {
+      "trial": 9,
+      "start_ms": 1797427746773,
+      "end_ms": 1797427749771,
       "duration_ms": 2998,
       "frames_played": 180
     },
     {
+      "trial": 10,
+      "start_ms": 1797427798520,
+      "end_ms": 1797427801517,
+      "duration_ms": 2997,
+      "frames_played": 180
+    },
+    {
       "trial": 11,
-      "start_ms": 1797244899466,
-      "end_ms": 1797244902464,
+      "start_ms": 1797427807069,
+      "end_ms": 1797427810071,
+      "duration_ms": 3002,
+      "frames_played": 180
+    },
+    {
+      "trial": 12,
+      "start_ms": 1797427857418,
+      "end_ms": 1797427860418,
+      "duration_ms": 3000,
+      "frames_played": 180
+    },
+    {
+      "trial": 13,
+      "start_ms": 1797427913468,
+      "end_ms": 1797427916468,
+      "duration_ms": 3000,
+      "frames_played": 180
+    },
+    {
+      "trial": 14,
+      "start_ms": 1797427937589,
+      "end_ms": 1797427940583,
+      "duration_ms": 2994,
+      "frames_played": 180
+    },
+    {
+      "trial": 15,
+      "start_ms": 1797427955885,
+      "end_ms": 1797427958881,
+      "duration_ms": 2996,
+      "frames_played": 180
+    },
+    {
+      "trial": 16,
+      "start_ms": 1797427963015,
+      "end_ms": 1797427966014,
+      "duration_ms": 2999,
+      "frames_played": 180
+    },
+    {
+      "trial": 17,
+      "start_ms": 1797427969151,
+      "end_ms": 1797427972150,
+      "duration_ms": 2999,
+      "frames_played": 180
+    },
+    {
+      "trial": 18,
+      "start_ms": 1797427975281,
+      "end_ms": 1797427978283,
+      "duration_ms": 3002,
+      "frames_played": 180
+    },
+    {
+      "trial": 19,
+      "start_ms": 1797427981571,
+      "end_ms": 1797427984568,
+      "duration_ms": 2997,
+      "frames_played": 180
+    },
+    {
+      "trial": 20,
+      "start_ms": 1797427986832,
+      "end_ms": 1797427989830,
       "duration_ms": 2998,
+      "frames_played": 180
+    },
+    {
+      "trial": 21,
+      "start_ms": 1797427991468,
+      "end_ms": 1797427994468,
+      "duration_ms": 3000,
       "frames_played": 180
     }
   ],
-  "ended_at_ms": 1797246122652
+  "ended_at_ms": 1797428016133
 }

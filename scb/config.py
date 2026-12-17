@@ -31,8 +31,8 @@ class SCBConfig:
     listen_port: int | None = None              # 对端服务端端口；None = 不启用监听
     mode: str = "nd8"                           # 采集模式：nd8 | ble（MI_8CH，参考 EEG-Provider）
     frequencies: list[float] = field(
-        default_factory=lambda: [9.0, 12.0, 15.0]
-    )                                           # 3 类刺激频率，对应 CMD_01–CMD_03（间隔 3Hz，谐波互不重叠且低于 50Hz 工频）
+        default_factory=lambda: [9.0, 11.0, 13.0, 15.0]
+    )                                           # 4 类刺激频率，对应 CMD_01–CMD_04（间隔 2Hz，基频互不为谐波且低于 50Hz 工频）
     threshold: float = 0.5                      # 置信度阈值 ρ（>0.5 即触发指令）
     confirm_count: int = 1                      # 连续确认试验轮数（1 = 每轮独立判决）
     cooldown_s: float = 3.0                     # 同一指令冷却时间
@@ -40,7 +40,7 @@ class SCBConfig:
     nd8_host: str = "127.0.0.1"                 # ND8 设备地址
     nd8_port: int = 8899
     eeg_provider_path: str = r"D:\Project\Joule-providers\EEG-Provider"  # BLE 采集复用工程路径
-    ble_device_name: str = "BCI_test"           # BLE 设备名（覆盖 EEG-Provider 的 BLE_DEVICE_NAME，不修改该工程）
+    ble_device_name: str = "BCI_B"              # BLE 设备名（覆盖 EEG-Provider 的 BLE_DEVICE_NAME，不修改该工程）
     srate: int = 250                            # 输出采样率（重采样后）
     record_srate: int = 1000                    # ND8 内部记录率
     heartbeat_interval_s: float = 5.0           # 心跳周期

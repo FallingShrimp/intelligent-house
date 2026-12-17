@@ -1,21 +1,5 @@
+from device import bed, curtain, mainLight
 from rpc import remote
-
-inMCU = False
-try:
-    import network
-
-    network.country()
-    inMCU = True
-except ImportError:
-    print("out of mcu")
-if inMCU:
-    from device import curtain, door, mainLight
-else:
-    from typing import Any
-
-    curtain: Any = None
-    mainLight: Any = None
-    door: Any = None
 
 
 @remote
@@ -24,13 +8,13 @@ async def lightState(s: bool):
 
 
 @remote
-async def doorState(s):
-    door.goto(90 if s else 0)
+async def bedAngle(angle: float):
+    await bed.goto(angle)
 
 
 @remote
-async def curtainState(s):
-    curtain.rotate(360 if s else -360)
+async def curtainRotate(angle: float):
+    await curtain.rotate(angle)
 
 
 STATE = "rpc loaded"
