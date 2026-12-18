@@ -274,16 +274,16 @@ async function main(): Promise<void> {
 		assert(mock.openCount === 1, '固件侧接受 1 个连接')
 	})) && ok
 
-	ok = (await step('全量 resync：3 台设备 → 3 条 RPC 帧（床/主灯/窗帘各自到位）', async () => {
-		for (const state of initialDevices) {
+	ok = (await step('启动 resync：只复位灯与床 → 2 条 RPC 帧（窗帘不复位）', async () => {
+		for (const state of initialDevices.filter((d) => d.device_id !== 'curtain')) {
 			await transport.applyDesiredState(desired(state.device_id, state))
 		}
-		await waitFor(() => mock.lines.length >= 3)
-		assert(mock.lines.length === 3, `恰好 3 帧（实际 ${mock.lines.length}）`)
+		await waitFor(() => mock.lines.length >= 2)
+		assert(mock.lines.length === 2, `恰好 2 帧（实际 ${mock.lines.length}）`)
 		const frames = parseFrames(mock.lines)
-		assert(frames[0]!.cmd === 'bedAngle' && frames[0]!.args.angle === 140, '床平放 → bedAngle(140)')
-		assert(frames[1]!.cmd === 'lightState' && frames[1]!.args.s === false, '主灯熄灭 → lightState(false)')
-		assert(frames[2]!.cmd === 'curtainRotate' && frames[2]!.args.angle === -720, '窗帘全合 → curtainRotate(-720)')
+		assert(frames[0]!.cmd === 'bedAngle' && frames[0]!.args.angle === 140, '床复位 140° → bedAngle(140)')
+		assert(frames[1]!.cmd === 'lightState' && frames[1]!.args.s === false, '主灯复位熄灭 → lightState(false)')
+		assert(!frames.some((f) => f.cmd === 'curtainRotate'), '窗帘不发送复位指令')
 		assert(mock.lines.every((l) => l.endsWith('}') && !l.endsWith('\n')), 'mock 按 \\n 分帧收到完整单行')
 	})) && ok
 

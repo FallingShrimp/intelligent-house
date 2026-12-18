@@ -22,7 +22,7 @@ class WifiManager:
     async def reload(self):
         self.loading = True
         lightState = False
-        print("wifi loading")
+        print("wifi loading", device.configs)
         self.wlan.disconnect()
         self.wlan.connect(device.configs["ssid"], device.configs["password"])
         while not self.wlan.isconnected():

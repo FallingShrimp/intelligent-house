@@ -8,22 +8,23 @@ INITIALCONFIG = {
     "password": "B" * 8,
 }
 
+configs = INITIALCONFIG
 indicatorLight = None
 mainLight = None
 curtain = None
 bed = None
-configs = INITIALCONFIG
+patientMonitor = None
 wifiManager = WifiManager()
 
 try:
-    from devices import isDevicesConnected, led, oled, servo, stepper
+    from devices import isDevicesConnected, led, monitor, oled, servo, stepper
 
     indicatorLight = led.LightLED(48)
     if isDevicesConnected():
         mainLight = led.LightLED(2, False)
         curtain = stepper.Stepper(14, 13, 12, 11)
         bed = servo.Servo(21)
-        screen = oled.Screen(9, 8)
+        patientMonitor = monitor.PatientMonitor(oled.Screen(9, 8))
 except ImportError:
     pass
 

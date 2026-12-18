@@ -70,19 +70,23 @@ function dispatchHardware(event: { deviceId: HardwareDesiredState['deviceId']; a
 		.catch((err) => logger.error({ device_id: event.deviceId, err: String(err) }, '硬件状态派发失败'))
 }
 
+/** 启动/重连 resync 时跳过窗帘：不自动复位窗帘位置，仅由指令驱动 */
+const RESYNC_SKIP_DEVICES: ReadonlySet<string> = new Set(['curtain'])
+
 /**
  * 硬件链路（重）连就绪后的全量 resync：把权威快照逐台重新派发，
  * 使离线期间丢失的指令 / 重启后的单片机收敛到 PB-HW 权威状态。
- * 无固件映射的设备由传输层自行跳过，不影响 WS 侧状态语义。
+ * 窗帘跳过复位；无固件映射的设备由传输层自行跳过，不影响 WS 侧状态语义。
  */
 function resyncHardware(): void {
 	const snapshot = authority.snapshot()
-	for (const state of snapshot.devices) {
+	const targets = snapshot.devices.filter((state) => !RESYNC_SKIP_DEVICES.has(state.device_id))
+	for (const state of targets) {
 		void hardware
 			.applyDesiredState({ deviceId: state.device_id, action: null, cmdId: null, state, ts: Date.now() })
 			.catch((err) => logger.error({ device_id: state.device_id, err: String(err) }, '硬件 resync 派发失败'))
 	}
-	logger.info({ devices: snapshot.devices.length, transport: hardware.transportName }, '硬件链路就绪，全量状态 resync')
+	logger.info({ devices: targets.length, transport: hardware.transportName }, '硬件链路就绪，全量状态 resync（跳过窗帘）')
 }
 
 function handleMessage(conn: Conn, raw: unknown): void {
