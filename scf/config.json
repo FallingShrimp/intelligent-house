@@ -12,16 +12,16 @@
   "commands": [
     {
       "id": "CMD_01",
-      "label": "床 角度+5",
-      "label_en": "Bed +5°",
+      "label": "床 抬起",
+      "label_en": "Bed RAISE",
       "icon": "床",
       "freq_hz": 9.0,
       "color": [224, 224, 96]
     },
     {
       "id": "CMD_02",
-      "label": "床 角度-5",
-      "label_en": "Bed -5°",
+      "label": "床 放下",
+      "label_en": "Bed LOWER",
       "icon": "床",
       "freq_hz": 11.0,
       "color": [96, 224, 160]

@@ -16,8 +16,8 @@ from scb.protocol import Action, CommandId, DeviceId
 # 指令 → 设备/动作映射（docs 7.2 / 7.4，PB 状态机执行对应迁移；
 # 对应 pb_hw/esp32 三台设备：servo 床 / led 主灯 / stepper 窗帘）
 CMD_ACTIONS: dict[str, tuple[DeviceId, Action]] = {
-    "CMD_01": (DeviceId.BED, Action.INCREASE),
-    "CMD_02": (DeviceId.BED, Action.DECREASE),
+    "CMD_01": (DeviceId.BED, Action.RAISE),
+    "CMD_02": (DeviceId.BED, Action.LOWER),
     "CMD_03": (DeviceId.MAIN_LIGHT, Action.TOGGLE),
     "CMD_04": (DeviceId.CURTAIN, Action.TOGGLE),
 }

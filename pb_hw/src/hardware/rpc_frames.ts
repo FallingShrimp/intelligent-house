@@ -6,7 +6,7 @@
  * - 分帧：单行 JSON + '\n'，形如 {"cmd": "<方法名>", "args": {...}}
  * - 方法（command.py，全部无返回值 → 固件不回写，主机侧按单向调用处理）：
  *     lightState(s)         主灯开关（GPIO2 纯数字输出），s 为布尔
- *     bedAngle(angle)       床舵机 goto(angle)，PB 侧限定 130–160°（步进 5°）
+ *     bedAngle(angle)       床舵机 goto(angle)，PB 侧下发 140°（放下）/ 160°（抬起）
  *     curtainRotate(angle)  窗帘步进电机 rotate(angle)，±720° 为完整收放行程
  * - server.py 仅在被调方法返回非 None 时回写一行 JSON；当前方法集均无返回值，
  *   传输层仍保留读循环以兼容未来新增的有返回值方法。

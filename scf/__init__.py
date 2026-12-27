@@ -2,7 +2,7 @@
 SCF（Stimulus Client Frontend，辅助意图层）——SSVEP 刺激呈现 Python 包。
 
 基于 NDDrone-SDK 的「预渲染 PNG 帧 + PsychoPy waitBlanking 垂直同步」方案
-独立实现，呈现 4 指令智能家居 SSVEP 闪烁刺激面板（床角度±5/主灯/窗帘）。
+独立实现，呈现 4 指令智能家居 SSVEP 闪烁刺激面板（床抬起/放下/主灯/窗帘）。
 
 模块一览：
   config.json   4 条指令的频率 / 文字 / 颜色与全局呈现参数

@@ -34,7 +34,7 @@ export type CommandId =
 	| 'CMD_03'
 	| 'CMD_04'
 
-export type Action = 'toggle' | 'increase' | 'decrease'
+export type Action = 'toggle' | 'raise' | 'lower'
 
 export type ErrorCode =
 	| 'OK'
@@ -48,8 +48,8 @@ export type ErrorCode =
 
 /** CMD_xx → (device_id, action) 映射（docs.md 7.2 / 7.4，与 scb/decision.py 一致） */
 export const COMMAND_MAP: Record<CommandId, { device_id: DeviceId; action: Action }> = {
-	CMD_01: { device_id: 'bed', action: 'increase' },
-	CMD_02: { device_id: 'bed', action: 'decrease' },
+	CMD_01: { device_id: 'bed', action: 'raise' },
+	CMD_02: { device_id: 'bed', action: 'lower' },
 	CMD_03: { device_id: 'main_light', action: 'toggle' },
 	CMD_04: { device_id: 'curtain', action: 'toggle' },
 }
@@ -73,7 +73,7 @@ export interface CurtainState {
 export interface BedState {
 	device_type: 'bed'
 	device_id: DeviceId
-	angle: number // 130–160°
+	angle: number // 140° 放下 / 160° 抬起
 }
 
 export type DeviceState =

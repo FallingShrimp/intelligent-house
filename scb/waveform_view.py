@@ -1,10 +1,10 @@
-# -*- coding: utf-8 -*-
-"""实时 EEG 滚动波形：复用 SCB 现有采集链（scb.acquisition.read_epoch），直接运行即可。
+r"""实时 EEG 滚动波形：复用 SCB 现有采集链（scb.acquisition.read_epoch），直接运行即可。
 
 在项目根目录 d:\Project\intelligence-house 下启动：
   python -m scb.waveform_view
 关闭绘图窗口即停止采集并释放连接。
 """
+
 from __future__ import annotations
 
 import sys
@@ -70,11 +70,15 @@ def main() -> int:
         _, first = chunks[0]
     n_channels, _ = first.shape
     srate = acq.srate
-    labels = list(acq.channels) if len(acq.channels) == n_channels \
+    labels = (
+        list(acq.channels)
+        if len(acq.channels) == n_channels
         else [f"Ch{i + 1}" for i in range(n_channels)]
+    )
 
-    fig, axes = plt.subplots(n_channels, 1, sharex=True,
-                             figsize=(12, 0.9 * n_channels + 1))
+    fig, axes = plt.subplots(
+        n_channels, 1, sharex=True, figsize=(12, 0.9 * n_channels + 1)
+    )
     axes = np.atleast_1d(axes)
     lines = [ax.plot([], [], linewidth=0.8)[0] for ax in axes]
     for ax, name in zip(axes, labels):
@@ -95,8 +99,7 @@ def main() -> int:
         # 带通显示：原始信号以慢漂移为主，不做高通会把振荡压成一条平线
         if window.shape[1] > 3 * (sos.shape[0] - 1):
             window = sps.sosfiltfilt(sos, window, axis=1)
-        x = np.arange(window.shape[1]) / srate \
-            + (chunks[0][0] - chunks[-1][0]) / 1000.0
+        x = np.arange(window.shape[1]) / srate + (chunks[0][0] - chunks[-1][0]) / 1000.0
         for i, line in enumerate(lines):
             line.set_data(x, window[i])
             span = max(float(np.percentile(np.abs(window[i]), 99.5)) * 1.5, 0.5)

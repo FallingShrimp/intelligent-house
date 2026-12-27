@@ -3,8 +3,7 @@
  *
  * PB-HW 是其下游真实硬件设备状态的唯一事实源（SSOT），迁移规则与 SCB 指令语义一致：
  * 1. 按设备注册表初始化 3 台设备；
- * 2. 按迁移映射执行 action（toggle / 床角度 increase、decrease），非法迁移 → INVALID_TRANSITION，
- *    床角度超出 130–160° → OUT_OF_RANGE。
+ * 2. 按迁移映射执行 action（toggle / 床 raise 160°、lower 140°），非法迁移 → INVALID_TRANSITION。
  * 状态更新采用不可变复制，避免广播对象与内部状态共享引用。
  */
 import type { Action, DeviceId, DeviceState, ErrorCode } from './protocol'
@@ -12,10 +11,9 @@ import type { Action, DeviceId, DeviceState, ErrorCode } from './protocol'
 /** 指令冷却窗口（docs.md 7.9：同一 device_id + cmd_id 3 秒内不再重复触发） */
 export const COOLDOWN_MS = 3000
 
-/** 床舵机角度范围与单次步进 */
-export const BED_ANGLE_MIN = 130
-export const BED_ANGLE_MAX = 160
-export const BED_ANGLE_STEP = 5
+/** 床舵机两个目标角度：放下 140° / 抬起 160° */
+export const BED_ANGLE_LOWER = 140
+export const BED_ANGLE_RAISE = 160
 
 /** 设备注册表初始状态（床 140° / 主灯熄灭 / 窗帘全合） */
 export function createInitialDevices(): DeviceState[] {
@@ -52,22 +50,9 @@ function invalidTransition(action: Action, deviceType: DeviceState['device_type'
 export function applyAction(state: DeviceState, action: Action): ApplyResult {
 	switch (state.device_type) {
 		case 'bed': {
-			let next: number
-			if (action === 'increase') {
-				next = state.angle + BED_ANGLE_STEP
-			} else if (action === 'decrease') {
-				next = state.angle - BED_ANGLE_STEP
-			} else {
-				return invalidTransition(action, 'bed')
-			}
-			if (next < BED_ANGLE_MIN || next > BED_ANGLE_MAX) {
-				return {
-					ok: false,
-					code: 'OUT_OF_RANGE',
-					message: `床角度 ${next}° 超出范围 ${BED_ANGLE_MIN}–${BED_ANGLE_MAX}°`,
-				}
-			}
-			return ok({ ...state, angle: next })
+			if (action === 'raise') return ok({ ...state, angle: BED_ANGLE_RAISE })
+			if (action === 'lower') return ok({ ...state, angle: BED_ANGLE_LOWER })
+			return invalidTransition(action, 'bed')
 		}
 		case 'light': {
 			if (action === 'toggle') {

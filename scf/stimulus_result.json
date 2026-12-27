@@ -1,13 +1,13 @@
 {
-  "trial": 21,
-  "start_ms": 1797504531552,
-  "class_idx": 1,
-  "cmd_id": "CMD_02",
-  "freq_hz": 11.0,
-  "rho": 1.0,
+  "trial": 7,
+  "start_ms": 1797649234375,
+  "class_idx": 0,
+  "cmd_id": "CMD_01",
+  "freq_hz": 9.0,
+  "rho": 0.8302908900827528,
   "threshold": 0.5,
   "fired": true,
   "confidences": null,
   "simulated": false,
-  "updated_at_ms": 1797504535723
+  "updated_at_ms": 1797649238186
 }

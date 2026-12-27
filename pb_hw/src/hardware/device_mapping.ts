@@ -2,7 +2,7 @@
  * PB 权威设备状态 → ESP32 固件 RPC 帧映射（纯函数层）。
  *
  * 设备 ↔ 执行器一一对应（esp32/core/command.py）：
- * - bed        → bedAngle(angle)：床舵机角度（130–160°）直接下发
+ * - bed        → bedAngle(angle)：床舵机角度（140° 放下 / 160° 抬起）直接下发
  * - main_light → lightState(s)：主灯为 GPIO2 纯开关，on 映射为布尔
  * - curtain    → curtainRotate(angle)：position>0 开(+720°) / 全合(-720°)，720° 为完整行程
  */

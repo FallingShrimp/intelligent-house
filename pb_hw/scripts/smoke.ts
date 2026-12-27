@@ -185,19 +185,19 @@ async function main(): Promise<void> {
 		assert(welcome.payload.snapshot.update_id === 0, '初始 update_id=0')
 	})) && ok
 
-	ok = (await step('CMD_01 床角度 increase → command_ack ok=true + device_state_update 广播（含 trigger/evidence 兼容）', async () => {
+	ok = (await step('CMD_01 床抬起 → command_ack ok=true + device_state_update 广播（含 trigger/evidence 兼容）', async () => {
 		send(scb, 'device_command', 2, {
 			cmd_id: 'CMD_01',
 			device_id: 'bed',
-			action: 'increase',
+			action: 'raise',
 			confidence: 0.92,
 			evidence: { freq_hz: 9.0, window_ms: 3000, confirm_count: 1 },
 		})
 		const ack = await recv(scb, 'command_ack')
 		assert(ack.payload.ack_seq === 2 && ack.payload.ok === true && ack.payload.code === 'OK', 'ack 回显 seq 且 OK')
-		assert(ack.payload.state.angle === 145, 'ack 携带新角度 145°')
+		assert(ack.payload.state.angle === 160, 'ack 携带目标角度 160°')
 		const upd = await recv(scb, 'device_state_update')
-		assert(upd.payload.device_id === 'bed' && upd.payload.state.angle === 145, '广播床角度状态')
+		assert(upd.payload.device_id === 'bed' && upd.payload.state.angle === 160, '广播床角度状态')
 		assert(upd.payload.source === 'scb', 'source=scb')
 		assert(upd.payload.trigger?.cmd_id === 'CMD_01' && upd.payload.trigger?.cmd_seq === 2, 'trigger 携带指令溯源')
 		assert(upd.payload.update_id === 1, 'update_id=1')
@@ -207,22 +207,20 @@ async function main(): Promise<void> {
 		send(scb, 'device_command', 3, {
 			cmd_id: 'CMD_01',
 			device_id: 'bed',
-			action: 'increase',
+			action: 'raise',
 			confidence: 0.9,
 		})
 		const ack = await recv(scb, 'command_ack')
 		assert(ack.payload.ack_seq === 3 && ack.payload.ok === false && ack.payload.code === 'COOLDOWN', 'COOLDOWN 拒绝')
 	})) && ok
 
-	ok = (await step('床角度范围 130–160° 严格限制（越界 → OUT_OF_RANGE，状态不变）', async () => {
-		const bedLow: DeviceState = { device_type: 'bed', device_id: 'bed', angle: 130 }
-		const bedHigh: DeviceState = { device_type: 'bed', device_id: 'bed', angle: 160 }
-		const dec = applyAction(bedLow, 'decrease')
-		assert(!dec.ok && dec.code === 'OUT_OF_RANGE', '130° 再 -5° → OUT_OF_RANGE')
-		const inc = applyAction(bedHigh, 'increase')
-		assert(!inc.ok && inc.code === 'OUT_OF_RANGE', '160° 再 +5° → OUT_OF_RANGE')
-		const mid = applyAction(bedLow, 'increase')
-		assert(mid.ok && mid.state.device_type === 'bed' && mid.state.angle === 135, '130° +5° → 135°')
+	ok = (await step('床抬起/放下 两档角度（160°/140°）', async () => {
+		const raised: DeviceState = { device_type: 'bed', device_id: 'bed', angle: 160 }
+		const lowered: DeviceState = { device_type: 'bed', device_id: 'bed', angle: 140 }
+		const down = applyAction(raised, 'lower')
+		assert(down.ok && down.state.device_type === 'bed' && down.state.angle === 140, 'lower → 140°')
+		const up = applyAction(lowered, 'raise')
+		assert(up.ok && up.state.device_type === 'bed' && up.state.angle === 160, 'raise → 160°')
 	})) && ok
 
 	ok = (await step('未知设备 → error 帧 UNKNOWN_DEVICE 且 ref_seq 回显', async () => {
@@ -240,7 +238,7 @@ async function main(): Promise<void> {
 		send(scb, 'state_request', 5, {})
 		const snap = await recv(scb, 'state_snapshot')
 		assert(snap.payload.devices.length === 3, '3 台设备')
-		assert(snap.payload.devices.find((d: AnyMsg) => d.device_id === 'bed').angle === 145, '床为最新状态 angle=145')
+		assert(snap.payload.devices.find((d: AnyMsg) => d.device_id === 'bed').angle === 160, '床为最新状态 angle=160')
 	})) && ok
 
 	ok = (await step('HTTP /api/health 与 /api/state 调试接口', async () => {
@@ -254,7 +252,7 @@ async function main(): Promise<void> {
 	ok = (await step('stub 传输层收到床派发流水（状态机 → 硬件抽象接线正确）', async () => {
 		assert(hardware.transportName === 'stub', '当前装配为 stub')
 		const applied = (hardware as unknown as { applied: HardwareDesiredState[] }).applied
-		assert(applied.some((d) => d.deviceId === 'bed' && d.action === 'increase'), 'applied 含 CMD_01 床派发')
+		assert(applied.some((d) => d.deviceId === 'bed' && d.action === 'raise'), 'applied 含 CMD_01 床派发')
 	})) && ok
 
 	// ===== B. TCP 硬件传输层（mock 固件） =====
@@ -307,11 +305,11 @@ async function main(): Promise<void> {
 		mock.lines.length = 0
 		const bed = stateOf('bed')
 		assert(bed.device_type === 'bed', '床设备类型正确')
-		await transport.applyDesiredState(desired('bed', { ...bed, angle: 155 }, 'increase', 'CMD_01'))
+		await transport.applyDesiredState(desired('bed', { ...bed, angle: 160 }, 'raise', 'CMD_01'))
 		await transport.applyDesiredState(desired('curtain', { ...stateOf('curtain'), position: 100 } as DeviceState, 'toggle', 'CMD_04'))
 		await waitFor(() => mock.lines.length === 2)
 		const frames = parseFrames(mock.lines)
-		assert(frames[0]!.cmd === 'bedAngle' && frames[0]!.args.angle === 155, '床角度 → bedAngle(155)')
+		assert(frames[0]!.cmd === 'bedAngle' && frames[0]!.args.angle === 160, '床抬起 → bedAngle(160)')
 		assert(frames[1]!.cmd === 'curtainRotate' && frames[1]!.args.angle === 720, '窗帘打开 → curtainRotate(720)')
 	})) && ok
 

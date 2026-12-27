@@ -40,23 +40,23 @@ class DeviceType(str, Enum):
 
 
 class DeviceId(str, Enum):
-    BED = "bed"                                  # 床（esp32 servo，角度 130–160）
+    BED = "bed"                                  # 床（esp32 servo，140° 放下 / 160° 抬起）
     MAIN_LIGHT = "main_light"                    # 主灯（esp32 led）
     CURTAIN = "curtain"                          # 窗帘（esp32 stepper）
 
 
 class CommandId(str, Enum):
     """SSVEP 解码输出的 4 个固定指令（对应 7.2 指令集）"""
-    CMD_01 = "CMD_01"  # 床 角度+5° @ 9.0Hz
-    CMD_02 = "CMD_02"  # 床 角度-5° @ 11.0Hz
+    CMD_01 = "CMD_01"  # 床 抬起 @ 9.0Hz
+    CMD_02 = "CMD_02"  # 床 放下 @ 11.0Hz
     CMD_03 = "CMD_03"  # 主灯 开/关 @ 13.0Hz
     CMD_04 = "CMD_04"  # 窗帘 开/合 @ 15.0Hz
 
 
 class Action(str, Enum):
     TOGGLE = "toggle"                      # 开关 / 开合切换
-    INCREASE = "increase"                  # 数值增加（床角度 +5°）
-    DECREASE = "decrease"                  # 数值减少（床角度 -5°）
+    RAISE = "raise"                        # 床抬起（160°）
+    LOWER = "lower"                        # 床放下（140°）
 
 
 class ErrorCode(str, Enum):
@@ -89,7 +89,7 @@ class CurtainState(StrictModel):
 class BedState(StrictModel):
     device_type: Literal[DeviceType.BED]
     device_id: DeviceId
-    angle: int = Field(ge=130, le=160)  # 床舵机角度（°）
+    angle: int = Field(ge=140, le=160)  # 床舵机角度（°，140=放下 160=抬起）
 
 
 DeviceState = Annotated[
