@@ -1,12 +1,11 @@
 import pygame
-from drivers.renderer.simulator import MONO_HLSB, SimulatorRenderer
-
-from core.drivers.input.simulator import (
+from drivers.input.simulator import (
     EMITTYPE_SIGNAL,
     EMITTYPE_STATE,
     SimulatorInput,
     trigger,
 )
+from drivers.renderer.simulator import MONO_HLSB, SimulatorRenderer
 
 pygame.init()
 screen = pygame.display.set_mode((128, 64))

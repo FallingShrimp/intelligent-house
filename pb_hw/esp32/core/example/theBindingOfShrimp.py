@@ -7,7 +7,7 @@ import asyncio
 import random
 from math import floor, pi, radians
 
-from platforms.mcu import inputDriver, onExit, rendererDriver
+from platforms.pc import inputDriver, onExit, rendererDriver
 from shrimp8 import (
     AnimatorComponent,
     BaseComponent,
@@ -180,6 +180,7 @@ onEnemyDie = EventSubscriber()
 async def _(enemy: Node, killer: Node):
     global atk, atkSpeed, speed, multiShot, trace, level, offset, penetrate
     if engine.scene and len(list(engine.scene.getNodesInGroup("enemy"))) == 0:
+        print("leveled")
         level += 1
         rewardIndexes = []
         while len(rewardIndexes) < 3:

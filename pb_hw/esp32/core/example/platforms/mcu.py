@@ -33,7 +33,7 @@ class Joystick:
 
 class MCUInput(InputDriver):
     def __init__(self) -> None:
-        self.joystick = Joystick(15, 16, 17, 18)
+        self.joystick = Joystick(16, 15, 17, 18)
         self.button = Pin(4, Pin.IN, Pin.PULL_UP)
 
     def parse(self, input: Input, *data) -> dict[str, tuple[bool, "Any"]]:
@@ -43,12 +43,12 @@ class MCUInput(InputDriver):
             "md": (bool(d), None),
             "ml": (bool(l), None),
             "mr": (bool(r), None),
-            "atk": (bool(self.button.value()), None),
+            "atk": (not self.button.value(), None),
         }
 
 
 rendererDriver = SSD1306_I2C(128, 64, I2C(0, scl=Pin(9), sda=Pin(8), freq=400000))
-inputDriver = InputDriver()
+inputDriver = MCUInput()
 
 
 def onExit():

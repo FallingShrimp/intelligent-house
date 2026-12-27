@@ -1,8 +1,7 @@
 # MicroPython SSD1306 OLED driver, I2C and SPI interfaces
 
-from micropython import const
 import framebuf
-
+from micropython import const
 
 # register definitions
 SET_CONTRAST = const(0x81)
@@ -99,6 +98,12 @@ class SSD1306(framebuf.FrameBuffer):
         self.write_cmd(0)
         self.write_cmd(self.pages - 1)
         self.write_data(self.buffer)
+
+    def write_cmd(self, cmd):
+        pass
+
+    def write_data(self, buf):
+        pass
 
 
 class SSD1306_I2C(SSD1306):

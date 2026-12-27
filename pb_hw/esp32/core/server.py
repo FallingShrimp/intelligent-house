@@ -22,7 +22,7 @@ async def tcpHandle(r, w):
                         await w.drain()
                     else:
                         print("No result")
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     print(f"err {command} with {args}", e)
 
 
