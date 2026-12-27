@@ -112,7 +112,7 @@ class DropletComponent(BaseComponent):
         self.target: Node | None = None
         self.lifeClock = ClockFlag(3)
         if engine.scene:
-            enemies = [*engine.scene.getNodesInGroup("enemy")]
+            enemies = list(engine.scene.getNodesInGroup("enemy"))
             if len(enemies) > 0:
                 self.target = random.choice(enemies)  # type: ignore
 
@@ -179,7 +179,7 @@ onEnemyDie = EventSubscriber()
 @onEnemyDie.subscribe
 async def _(enemy: Node, killer: Node):
     global atk, atkSpeed, speed, multiShot, trace, level, offset, penetrate
-    if engine.scene and len([*engine.scene.getNodesInGroup("enemy")]) == 0:
+    if engine.scene and len(list(engine.scene.getNodesInGroup("enemy"))) == 0:
         level += 1
         rewardIndexes = []
         while len(rewardIndexes) < 3:

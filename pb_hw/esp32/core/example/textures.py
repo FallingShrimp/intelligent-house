@@ -18,7 +18,7 @@ class ProgressBarTexture(BaseTexture):
         fg = ceil(self.width * self.progress)
         bg = self.width - fg
         return [
-            [0, *(1 for _ in range(self.width)), 0],
-            [1, *[1] * fg, *[0] * bg, 1],
-            [0, *(1 for _ in range(self.width)), 0],
+            [0] + [1 for _ in range(self.width)] + [0],
+            [1] + [1] * fg + [0] * bg + [1],
+            [0] + [1 for _ in range(self.width)] + [0],
         ]
