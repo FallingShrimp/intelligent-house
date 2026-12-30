@@ -1,5 +1,5 @@
 import asyncio
 
-from example.theBindingOfShrimp import main
+from entry1 import main
 
 asyncio.run(main())

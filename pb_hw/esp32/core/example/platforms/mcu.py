@@ -38,12 +38,20 @@ class MCUInput(InputDriver):
 
     def parse(self, input: Input, *data) -> dict[str, tuple[bool, "Any"]]:
         u, d, l, r = self.joystick.slots()
+        coose = None
+        if u:
+            coose = -1
+        elif d:
+            coose = 1
+        elif not self.button.value():
+            coose = 0
         return {
             "mu": (bool(u), None),
             "md": (bool(d), None),
             "ml": (bool(l), None),
             "mr": (bool(r), None),
             "atk": (not self.button.value(), None),
+            "choose": (coose is not None, coose),
         }
 
 

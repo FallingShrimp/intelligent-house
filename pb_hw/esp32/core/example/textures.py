@@ -13,12 +13,20 @@ class ProgressBarTexture(BaseTexture):
     def __init__(self, progress: float = 1, width: int = 10) -> None:
         self.width = width
         self.progress = progress
+        self._key = None
+        self._mat = []
 
     def points(self) -> list[list[int]]:
+        key = (self.width, self.progress)
+        if key == self._key:
+            return self._mat
         fg = ceil(self.width * self.progress)
         bg = self.width - fg
-        return [
+        mat = [
             [0] + [1 for _ in range(self.width)] + [0],
             [1] + [1] * fg + [0] * bg + [1],
             [0] + [1 for _ in range(self.width)] + [0],
         ]
+        self._key = key
+        self._mat = mat
+        return mat

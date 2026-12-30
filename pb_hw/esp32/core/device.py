@@ -1,5 +1,6 @@
 import json
 
+from server import RpcServer
 from wifi import WifiManager
 
 CONFIGFILE = "configs.json"
@@ -15,6 +16,7 @@ curtain = None
 bed = None
 patientMonitor = None
 wifiManager = WifiManager()
+server = RpcServer()
 
 try:
     from devices import isDevicesConnected, led, monitor, oled, servo, stepper

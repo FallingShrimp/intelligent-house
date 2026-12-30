@@ -140,7 +140,7 @@ def uuid():
 
 
 def isCoroutine(obj):
-    return type(obj).__name__ == "coroutine"
+    return type(obj).__name__ in ("coroutine", "generator")
 
 
 def rotateTo(current, target, step):
@@ -1110,6 +1110,9 @@ class ColliderComponent(BaseComponent):
             tree.registerCollider(self)
 
     def detach(self):
+        active = self.activeCollisions
+        while len(active) > 0:
+            active[0].removeActiveCollision(self)
         tree = self.tree
         self.tree = None
         if tree is None:
@@ -1119,7 +1122,7 @@ class ColliderComponent(BaseComponent):
         while i < len(colliders):
             if colliders[i] is self:
                 del colliders[i]
-                return
+                break
             i += 1
 
     def rasterOf(self):

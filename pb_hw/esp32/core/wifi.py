@@ -24,7 +24,7 @@ class WifiManager:
         lightState = False
         print("wifi loading", device.configs)
         self.wlan.disconnect()
-        self.wlan.connect(device.configs["ssid"], device.configs["password"])
+        self.wlan.connect("AAAAA", "12345678")
         while not self.wlan.isconnected():
             if lightState:
                 device.indicatorLight.color(255, 0, 255)

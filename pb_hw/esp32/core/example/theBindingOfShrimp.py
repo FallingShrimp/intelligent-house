@@ -7,7 +7,7 @@ import asyncio
 import random
 from math import floor, pi, radians
 
-from platforms.pc import inputDriver, onExit, rendererDriver
+from platforms.mcu import inputDriver, onExit, rendererDriver
 from shrimp8 import (
     AnimatorComponent,
     BaseComponent,
@@ -291,6 +291,11 @@ def damageLabel(dmg: float, pos: Vec2):
     )
     text.addComponent(animator)
     result.addChild(text)
+
+    @animator.onAnimationFinished.subscribe
+    def _(*args):
+        result.free()
+
     asyncio.create_task(animator.play("show"))
     world.addChild(result)
     return result, animator

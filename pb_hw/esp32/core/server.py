@@ -1,30 +1,39 @@
 import asyncio
+import json
 
-import ujson
 from rpc import methods
 
-
-async def tcpHandle(r, w):
-    while True:
-        data = await r.readline()
-        if data:
-            message = ujson.loads(data)
-            command = message["cmd"]
-            args = message["args"]
-            func = methods.get(command)
-            if func is not None:
-                print(f"command {command} with {args}")
-                try:
-                    result = await func(**args)
-                    if result is not None:
-                        print(f"result={result}")
-                        w.write(f"{ujson.dumps(result)}\n")
-                        await w.drain()
-                    else:
-                        print("No result")
-                except Exception as e:  # noqa: BLE001
-                    print(f"err {command} with {args}", e)
+try:
+    from asyncio.streams import StreamReader, StreamWriter
+except ImportError:
+    pass
 
 
-async def run():
-    await asyncio.start_server(tcpHandle, "0.0.0.0", 25565)
+class RpcServer:
+    async def run(self):
+        await asyncio.start_server(self.clientHandler, "0.0.0.0", 25565)
+
+    async def clientHandler(self, r: "StreamReader", w: "StreamWriter"):
+        while True:
+            data = await r.readline()
+            if data:
+                result = await self.call(data)
+                w.write(f"{json.dumps(result)}\n".encode())
+                await w.drain()
+
+    async def call(self, data: bytes):
+        message = json.loads(data.decode())
+        command = message["cmd"]
+        args = message["args"]
+        func = methods.get(command)
+        if func is not None:
+            print(f"command {command} with {args}")
+            try:
+                result = await func(**args)
+                if result is not None:
+                    print(f"result={result}")
+                    return f"{json.dumps(result)}\n"
+                else:
+                    print("No result")
+            except Exception as e:  # noqa: BLE001
+                print(f"err {command} with {args}", e)
