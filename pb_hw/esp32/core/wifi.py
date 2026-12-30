@@ -22,9 +22,8 @@ class WifiManager:
     async def reload(self):
         self.loading = True
         lightState = False
-        print("wifi loading", device.configs)
         self.wlan.disconnect()
-        self.wlan.connect("AAAAA", "12345678")
+        self.wlan.connect("AAAAA", "123456789")
         while not self.wlan.isconnected():
             if lightState:
                 device.indicatorLight.color(255, 0, 255)

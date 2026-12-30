@@ -20,6 +20,7 @@ async def lightLoop():
 async def main():
     device.loadConfig()
     await device.server.call(autoTest())
+    await device.wifiManager.reload()
     print("creating threads")
     asyncio.create_task(device.wifiManager.stateGuard())
     asyncio.create_task(lightLoop())
